@@ -9,6 +9,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
 :root{--g:#14532d;--g2:#1f7a45;--gl:#e8f3ec;--gold:#c9a227;--gold2:#f6edc8;--bg:#fbfaf5;--card:#fff;--line:#e3dfca;--tx:#1b2a20;--mu:#6d7c71;--red:#b3261e;--warn:#9a6b00;
 --serif:'Libre Baskerville',Georgia,serif;--sans:'Source Sans 3','Segoe UI',sans-serif}
@@ -147,6 +148,44 @@ input:focus,select:focus{border-color:var(--g2);box-shadow:0 0 0 3px rgba(31,122
   .rs.open{position:absolute;right:0;top:0;bottom:0;z-index:900;width:min(270px,85vw)}
   .hint{width:max-content;max-width:90%;text-align:center}
 }
+/* ── DETECTED-ITEM POPUP (wireframe survey, BEACONET colours) ── */
+.item{cursor:pointer}
+.dov{position:fixed;inset:0;z-index:3000;background:rgba(20,83,45,.88);overflow-y:auto;-webkit-overflow-scrolling:touch;display:none;padding:1.2rem .8rem;padding-top:calc(1.2rem + env(safe-area-inset-top,0px));padding-bottom:calc(1.2rem + env(safe-area-inset-bottom,0px))}
+.dov.show{display:block}
+.dcard{--wl:#1f7a45;--wdot:#c9a227;--wamb:#9a6b00;--wdim:#6d7c71;--whair:#e3dfca;
+  position:relative;background:var(--bg);color:var(--tx);max-width:1000px;margin:0 auto;border-top:5px solid var(--gold);box-shadow:0 12px 40px rgba(0,0,0,.35);padding:1.2rem 1.3rem 1.4rem}
+.dhead{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;border-bottom:1px solid var(--line);padding-bottom:.9rem;margin-bottom:1.1rem}
+.dtag{display:inline-block;font-size:.72rem;font-weight:600;background:var(--gl);color:var(--g);border:1px solid #b9d6c3;padding:2px 9px}
+.dhead h3{font-family:var(--serif);color:var(--g);font-size:1.2rem;margin:.4rem 0 .25rem}
+.dloc{font-size:.82rem;color:var(--red);font-weight:600;line-height:1.35}
+.dx{border:1px solid var(--g);background:#fff;color:var(--g);padding:.4rem .85rem;font-size:.8rem;flex-shrink:0}
+.dx:hover{background:var(--gl)}
+.wf-layer{margin-bottom:1.5rem}
+.wf-lh{display:flex;align-items:baseline;gap:.6rem;margin-bottom:.6rem}
+.wf-tag{font-size:.7rem;font-weight:600;color:var(--warn);background:var(--gold2);border:1px solid var(--gold);padding:2px 7px;flex-shrink:0;white-space:nowrap}
+.wf-lh h4{font-family:var(--serif);font-size:.95rem;color:var(--g)}
+.wf-lh p{font-size:.8rem;color:var(--mu);margin-top:2px}
+.wf-panel{background:#fff;border:1px solid var(--line);border-left:4px solid var(--gold);overflow:hidden}
+#wf-stage{width:100%;height:min(56vw,400px);display:block;cursor:grab;touch-action:none}
+#wf-stage:active{cursor:grabbing}
+.wf-hint{font-size:.74rem;color:var(--mu);padding:.5rem .9rem;border-top:1px solid var(--line)}
+.wf-views{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.8rem}
+.wf-view{background:#fff;border:1px solid var(--line);border-top:3px solid var(--gold);padding:.6rem}
+.wf-view h5{font-size:.74rem;font-weight:600;margin:0 0 .4rem;color:var(--mu)}
+.wf-view svg{width:100%;height:auto;display:block}
+#wf-idsvg{width:100%;height:auto;display:block}
+.wf-dim{font-family:var(--sans);font-size:9px;font-weight:600;fill:var(--wamb)}
+.wf-wire{stroke:var(--wl);stroke-width:1;fill:none}
+.wf-dot{fill:var(--wdot)}
+.wf-lead{stroke:var(--wdim);stroke-width:.8;fill:none;stroke-dasharray:2 2}
+.wf-lbl{font-family:var(--sans);font-size:9.5px;font-weight:600;fill:var(--tx)}
+.wf-pt{fill:var(--g)}
+.wf-idbox{background:#fff;border:1px solid var(--line);border-left:4px solid var(--gold);padding:.9rem 1.1rem;margin-top:.8rem}
+.wf-verdict{font-family:var(--serif);font-size:1rem;font-weight:700;color:var(--g);margin:0 0 .4rem}
+.wf-basis{font-size:.8rem;color:var(--mu);line-height:1.5}
+.wf-conf{display:inline-block;margin-top:.6rem;font-size:.78rem;font-weight:600;background:var(--gl);color:var(--g);border:1px solid #b9d6c3;padding:.2rem .65rem}
+.wf-foot{font-size:.74rem;color:var(--mu);border-top:1px solid var(--line);padding-top:.7rem}
+@media(max-width:760px){.dcard{padding:1rem .9rem 1.2rem}.dhead h3{font-size:1.05rem}}
 </style>
 </head>
 <body>
@@ -155,8 +194,8 @@ input:focus,select:focus{border-color:var(--g2);box-shadow:0 0 0 3px rgba(31,122
   <form class="lbox" onsubmit="return doLogin(event)">
     <h1>BEACONET</h1>
     <p class="sub">Proximity Grid for Lost Item Tracking<br>St. Paul University Philippines · Admin &amp; student sign-in</p>
-    <label for="u">Username</label><input id="u" autocomplete="username" autocapitalize="off" spellcheck="false"/>
-    <label for="p">Password</label><input id="p" type="password" autocomplete="current-password"/>
+    <label for="u">Username</label><input id="u" placeholder="Enter your username..." autocomplete="username" autocapitalize="off" spellcheck="false"/>
+    <label for="p">Password</label><input id="p" type="password" placeholder="Enter your password..." autocomplete="current-password"/>
     <div class="err" id="lerr">Incorrect username or password. Try again.</div>
     <button class="btn" style="width:100%">Sign in</button>
   </form>
@@ -263,6 +302,45 @@ input:focus,select:focus{border-color:var(--g2);box-shadow:0 0 0 3px rgba(31,122
     <label for="sid">Student ID</label><input id="sid" autocomplete="off" placeholder="e.g. G2024-00123"/>
     <div class="err" id="sid-err">Student ID not registered. Access denied.</div>
     <div style="display:flex;gap:.6rem"><button class="btn ghost" style="flex:1" type="button" onclick="cancelDetect()">Cancel</button><button class="btn" style="flex:1" type="button" onclick="confirmId()">Proceed</button></div>
+  </div>
+</div>
+
+<!-- DETECTED ITEM · wireframe survey popup -->
+<div class="dov" id="dmod" onclick="if(event.target===this)closeDet()">
+  <div class="dcard">
+    <div class="dhead">
+      <div>
+        <span class="dtag">Item detected · wireframe survey</span>
+        <h3 id="d-title"></h3>
+        <div class="dloc" id="d-loc"></div>
+      </div>
+      <button class="dx" onclick="closeDet()">Close ✕</button>
+    </div>
+
+    <div class="wf-layer">
+      <div class="wf-lh"><span class="wf-tag">LAYER 1</span><div><h4>3D wireframe reconstruction</h4><p id="wf-l1sub">Drag to rotate.</p></div></div>
+      <div class="wf-panel">
+        <canvas id="wf-stage"></canvas>
+        <div class="wf-hint">drag / touch to orbit · auto-rotates when idle</div>
+      </div>
+    </div>
+
+    <div class="wf-layer">
+      <div class="wf-lh"><span class="wf-tag">LAYER 2</span><div><h4>2D orthographic layer — dimensions</h4><p>Front, side and top projections, each measuring one axis of the object (units: cm).</p></div></div>
+      <div class="wf-views" id="wf-ortho"></div>
+    </div>
+
+    <div class="wf-layer">
+      <div class="wf-lh"><span class="wf-tag">LAYER 3</span><div><h4>Identification layer</h4><p>Leader lines mark the features the shape and details were matched against.</p></div></div>
+      <div class="wf-panel" style="padding:.8rem"><svg id="wf-idsvg" viewBox="0 0 420 300"></svg></div>
+      <div class="wf-idbox">
+        <p class="wf-verdict" id="wf-verdict"></p>
+        <p class="wf-basis" id="wf-basis"></p>
+        <span class="wf-conf" id="wf-conf"></span>
+      </div>
+    </div>
+
+    <div class="wf-foot">Dimensions are approximate, scaled from reference photos — not manufacturer specs.</div>
   </div>
 </div>
 
@@ -671,6 +749,390 @@ Object.values(QRS).forEach(l=>l.forEach(q=>{try{q.img=makeImg(q.payload);}catch(
 
 /* restore a student session after refresh */
 (function(){const s=LS.get('bn_sess','');if(s&&regIDs.includes(s)&&PW[s]){stuUser=s;openStudent();}})();
+
+/* ═════════════════════════════════════════════════════════════
+   DETECTED-ITEM POPUP — wireframe object survey (bottle / wallet / guitar)
+   Everything below lives in its own scope (WF) so it cannot clash
+   with the functions above.
+   ═════════════════════════════════════════════════════════════ */
+const WF=(()=>{
+  function svgEl(tag,attrs){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
+    for(const k in attrs)e.setAttribute(k,attrs[k]);return e;}
+  function dimLineV(svg,x,y1,y2,label){
+    svg.appendChild(svgEl('line',{x1:x,y1,x2:x,y2,class:'wf-lead'}));
+    svg.appendChild(svgEl('line',{x1:x-4,y1,x2:x+4,y2:y1,class:'wf-wire'}));
+    svg.appendChild(svgEl('line',{x1:x-4,y1:y2,x2:x+4,y2,class:'wf-wire'}));
+    const t=svgEl('text',{x:x+6,y:(y1+y2)/2,class:'wf-dim'});t.textContent=label;svg.appendChild(t);}
+  function dimLineH(svg,y,x1,x2,label){
+    svg.appendChild(svgEl('line',{x1,y1:y,x2,y2:y,class:'wf-lead'}));
+    svg.appendChild(svgEl('line',{x1,y1:y-4,x2:x1,y2:y+4,class:'wf-wire'}));
+    svg.appendChild(svgEl('line',{x1:x2,y1:y-4,x2,y2:y+4,class:'wf-wire'}));
+    const t=svgEl('text',{x:(x1+x2)/2-14,y:y+13,class:'wf-dim'});t.textContent=label;svg.appendChild(t);}
+  /* colours come from the popup's own BEACONET palette */
+  const CSSVAR=n=>getComputedStyle($('dmod').querySelector('.dcard')).getPropertyValue(n).trim();
+  function callout(svg,px,py,lx,ly,tx,ty,label,anchor){
+    svg.appendChild(svgEl('circle',{cx:px,cy:py,r:2.2,class:'wf-pt'}));
+    svg.appendChild(svgEl('line',{x1:px,y1:py,x2:lx,y2:ly,class:'wf-lead'}));
+    svg.appendChild(svgEl('line',{x1:lx,y1:ly,x2:tx,y2:ty,class:'wf-lead'}));
+    const t=svgEl('text',{x:tx+(anchor==='end'?-4:4),y:ty+3,class:'wf-lbl','text-anchor':anchor||'start'});
+    t.textContent=label;svg.appendChild(t);}
+  function viewBlock(container,list){
+    list.forEach(([label,svg])=>{
+      const wrap=document.createElement('div');wrap.className='wf-view';
+      const h=document.createElement('h5');h.textContent=label;
+      wrap.appendChild(h);wrap.appendChild(svg);container.appendChild(wrap);});
+  }
+
+  // ---------------- BOTTLE ----------------
+  const BOTTLE=(()=>{
+    const PROFILE=[[0,4.5],[0.6,4.6],[19,4.6],[21,4.25],[22.6,3.35],[24,2.95],[24,3.55],[27,3.55]];
+    const H=27,DIA=9.2,N=16;
+    function three(canvas){
+      const scene=new THREE.Scene();const cam=new THREE.PerspectiveCamera(40,1,0.1,100);
+      const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+      function size(){const r=canvas.getBoundingClientRect();renderer.setSize(r.width,r.height,false);
+        cam.aspect=r.width/r.height;cam.updateProjectionMatrix();}
+      const group=new THREE.Group();scene.add(group);
+      const dotColor=CSSVAR('--wdot')||'#c9a227',lineColor=CSSVAR('--wl')||'#1f7a45';
+      const rings=PROFILE.map(([y,r])=>{const pts=[];for(let i=0;i<N;i++){const a=(i/N)*Math.PI*2;
+        pts.push(new THREE.Vector3(Math.cos(a)*r*0.1,y*0.1,Math.sin(a)*r*0.1));}return pts;});
+      const allPts=rings.flat();const topC=new THREE.Vector3(0,H*0.1,0),botC=new THREE.Vector3(0,0,0);
+      allPts.push(topC,botC);
+      group.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(allPts),
+        new THREE.PointsMaterial({color:dotColor,size:0.045})));
+      const segPts=[];rings.forEach(ring=>{for(let i=0;i<N;i++)segPts.push(ring[i],ring[(i+1)%N]);});
+      for(let j=0;j<N;j++)for(let k=0;k<rings.length-1;k++)segPts.push(rings[k][j],rings[k+1][j]);
+      const lastRing=rings[rings.length-1],firstRing=rings[0];
+      for(let i=0;i<N;i+=2){segPts.push(lastRing[i],topC);segPts.push(firstRing[i],botC);}
+      group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(segPts),
+        new THREE.LineBasicMaterial({color:lineColor,transparent:true,opacity:.85})));
+      group.position.y=-H*0.05;cam.position.set(0,1.6,5.2);cam.lookAt(0,0.6,0);
+      return mountOrbit(canvas,renderer,scene,cam,group,size);
+    }
+    function frontView(){
+      const svg=svgEl('svg',{viewBox:'0 0 200 220'});const scale=6,baseY=190,cx=100;
+      const pts=PROFILE.map(([y,r])=>[cx-r*scale,baseY-y*scale,cx+r*scale,baseY-y*scale]);
+      let d=`M ${pts[0][0]} ${pts[0][1]}`;pts.forEach(p=>d+=` L ${p[0]} ${p[1]}`);
+      d+=` L ${pts[pts.length-1][2]} ${pts[pts.length-1][3]}`;
+      for(let i=pts.length-1;i>=0;i--)d+=` L ${pts[i][2]} ${pts[i][3]}`;d+=' Z';
+      svg.appendChild(svgEl('path',{d,class:'wf-wire'}));
+      pts.forEach(p=>{svg.appendChild(svgEl('circle',{cx:p[0],cy:p[1],r:1.6,class:'wf-dot'}));
+        svg.appendChild(svgEl('circle',{cx:p[2],cy:p[3],r:1.6,class:'wf-dot'}));});
+      dimLineV(svg,168,baseY,baseY-H*scale,H.toFixed(1)+' cm');
+      dimLineH(svg,baseY+18,cx-4.5*scale,cx+4.5*scale,DIA.toFixed(1)+' cm');
+      return svg;
+    }
+    function topView(){
+      const svg=svgEl('svg',{viewBox:'0 0 200 200'});const cx=100,cy=100,r=DIA/2*11;
+      svg.appendChild(svgEl('circle',{cx,cy,r,class:'wf-wire'}));
+      for(let i=0;i<N;i++){const a=(i/N)*Math.PI*2;
+        svg.appendChild(svgEl('circle',{cx:cx+Math.cos(a)*r,cy:cy+Math.sin(a)*r,r:1.6,class:'wf-dot'}));}
+      dimLineH(svg,cy,cx-r,cx+r,DIA.toFixed(1)+' cm ⌀');
+      svg.appendChild(svgEl('circle',{cx,cy,r:1.8,class:'wf-dot'}));
+      return svg;
+    }
+    function sideView(){
+      const svg=svgEl('svg',{viewBox:'0 0 200 220'});const front=frontView();
+      Array.from(front.children).forEach(c=>svg.appendChild(c.cloneNode(true)));
+      const t=svgEl('text',{x:14,y:14,class:'wf-dim'});t.textContent='depth = diameter';svg.appendChild(t);
+      return svg;
+    }
+    function ortho(container){
+      viewBlock(container,[['FRONT — height × width',frontView()],['SIDE — height × depth (cylindrical)',sideView()],['TOP — diameter',topView()]]);
+    }
+    function id(svg){
+      const cx=150,scale=6.4,baseY=260;
+      const pts=PROFILE.map(([y,r])=>[cx-r*scale,baseY-y*scale,cx+r*scale,baseY-y*scale]);
+      let d=`M ${pts[0][0]} ${pts[0][1]}`;pts.forEach(p=>d+=` L ${p[0]} ${p[1]}`);
+      d+=` L ${pts[pts.length-1][2]} ${pts[pts.length-1][3]}`;
+      for(let i=pts.length-1;i>=0;i--)d+=` L ${pts[i][2]} ${pts[i][3]}`;d+=' Z';
+      svg.appendChild(svgEl('path',{d,class:'wf-wire'}));
+      pts.forEach(p=>{svg.appendChild(svgEl('circle',{cx:p[0],cy:p[1],r:1.6,class:'wf-dot'}));
+        svg.appendChild(svgEl('circle',{cx:p[2],cy:p[3],r:1.6,class:'wf-dot'}));});
+      callout(svg,cx+3.55*scale,baseY-25.5*scale,340,40,400,40,'screw-thread cap, wider than neck','end');
+      callout(svg,cx+3.35*scale,baseY-23*scale,336,85,400,85,'wide-mouth neck','end');
+      callout(svg,cx+4.6*scale,baseY-10*scale,336,150,400,150,'straight double-wall body','end');
+      callout(svg,cx-4.5*scale,baseY-2*scale,60,240,20,240,'flat recessed base','start');
+      callout(svg,cx,baseY-27*scale-4,150,20,150,8,'flat cap top (no spout)','middle');
+    }
+    return {label:'Hydro Flask',title:'Insulated Bottle',
+      l1sub:"Drag to rotate. Built from the object's revolved profile — vertices only, no fill.",
+      verdict:'Insulated stainless-steel water bottle — wide-mouth, screw-cap style (Hydro Flask–type)',
+      matchbasis:'MATCH BASIS: straight cylindrical body · tapered shoulder to a wide neck · deep screw-thread cap wider than the neck · flat recessed base · height ≈ 2.9× diameter',
+      three,ortho,id};
+  })();
+
+  // ---------------- WALLET ----------------
+  const WALLET=(()=>{
+    const W=11,HGT=8.5,Z_FOLD=0.9,Z_OPEN=1.9,FOLD_X=-W/2+W*0.18;
+    function wedgeCorners(){
+      const zAt=x=>{const t=(x+W/2)/W;return Z_FOLD+(Z_OPEN-Z_FOLD)*t;};
+      const corners=[];
+      [-W/2,W/2].forEach(x=>{const z=zAt(x)/2;corners.push([x,-HGT/2,-z],[x,-HGT/2,z],[x,HGT/2,z],[x,HGT/2,-z]);});
+      return corners;
+    }
+    function three(canvas){
+      const scene=new THREE.Scene();const cam=new THREE.PerspectiveCamera(38,1,0.1,100);
+      const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+      function size(){const r=canvas.getBoundingClientRect();renderer.setSize(r.width,r.height,false);
+        cam.aspect=r.width/r.height;cam.updateProjectionMatrix();}
+      const group=new THREE.Group();scene.add(group);
+      const dotColor=CSSVAR('--wdot')||'#c9a227',lineColor=CSSVAR('--wl')||'#1f7a45',amber=CSSVAR('--wamb')||'#9a6b00';
+      const s=0.15;
+      const C=wedgeCorners().map(([x,y,z])=>new THREE.Vector3(x*s,y*s,z*s));
+      const [l0,l1,l2,l3,r0,r1,r2,r3]=C;
+      const edges=[[l0,l1],[l1,l2],[l2,l3],[l3,l0],[r0,r1],[r1,r2],[r2,r3],[r3,r0],[l0,r0],[l1,r1],[l2,r2],[l3,r3]];
+      const zFoldAtCrease=(Z_FOLD+(Z_OPEN-Z_FOLD)*((FOLD_X+W/2)/W))/2;
+      const cf1=new THREE.Vector3(FOLD_X*s,-HGT/2*s,zFoldAtCrease*s),cf2=new THREE.Vector3(FOLD_X*s,HGT/2*s,zFoldAtCrease*s);
+      const cb1=new THREE.Vector3(FOLD_X*s,-HGT/2*s,-zFoldAtCrease*s),cb2=new THREE.Vector3(FOLD_X*s,HGT/2*s,-zFoldAtCrease*s);
+      edges.push([cf1,cf2],[cb1,cb2]);
+      const inset=0.55;
+      const zFrontAt=x=>(Z_FOLD+(Z_OPEN-Z_FOLD)*((x+W/2)/W))/2*s+0.003;
+      const sx0=(FOLD_X+0.3)*s,sx1=(W/2-inset)*s,sy0=(-HGT/2+inset)*s,sy1=(HGT/2-inset)*s;
+      const stitchPts=[];
+      function stitchLine(x0,y0,x1,y1,n){for(let i=0;i<=n;i++){const t=i/n,x=x0+(x1-x0)*t,y=y0+(y1-y0)*t;
+        stitchPts.push(new THREE.Vector3(x,y,zFrontAt(x/s)));}}
+      stitchLine(sx0,sy0,sx1,sy0,8);stitchLine(sx1,sy0,sx1,sy1,5);
+      stitchLine(sx1,sy1,sx0,sy1,8);stitchLine(sx0,sy1,sx0,sy0,5);
+      const emblem=[];const ex=(FOLD_X+(W/2-inset))/2*s,ey=-0.02*s;
+      for(let i=-3;i<=3;i++)emblem.push(new THREE.Vector3(ex+i*0.09*s,ey+Math.abs(i)*0.05*s,zFrontAt(ex/s)+0.01*s));
+      for(let i=-2;i<=2;i++)emblem.push(new THREE.Vector3(ex+i*0.11*s,ey-0.32*s,zFrontAt(ex/s)+0.01*s));
+      const allPts=[...C,cf1,cf2,cb1,cb2,...stitchPts,...emblem];
+      group.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(allPts),
+        new THREE.PointsMaterial({color:dotColor,size:0.045})));
+      const segPts=[];edges.forEach(([a,b])=>segPts.push(a,b));
+      group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(segPts),
+        new THREE.LineBasicMaterial({color:lineColor,transparent:true,opacity:.9})));
+      const stitchSegPts=[];for(let i=0;i<stitchPts.length-1;i++)stitchSegPts.push(stitchPts[i],stitchPts[i+1]);
+      const stitchGeo=new THREE.BufferGeometry().setFromPoints(stitchSegPts);
+      const stitchMesh=new THREE.Line(stitchGeo,new THREE.LineDashedMaterial({color:amber,dashSize:0.02,gapSize:0.015,transparent:true,opacity:.9}));
+      stitchMesh.computeLineDistances();group.add(stitchMesh);
+      cam.position.set(1.4,1.3,3.4);cam.lookAt(0,0,0);
+      return mountOrbit(canvas,renderer,scene,cam,group,size,-0.18);
+    }
+    function frontView(){
+      const svg=svgEl('svg',{viewBox:'0 0 200 170'});const scale=10,cx=100,cy=80;
+      const x0=cx-W/2*scale,x1=cx+W/2*scale,y0=cy-HGT/2*scale,y1=cy+HGT/2*scale;
+      svg.appendChild(svgEl('rect',{x:x0,y:y0,width:x1-x0,height:y1-y0,class:'wf-wire'}));
+      [[x0,y0],[x1,y0],[x1,y1],[x0,y1]].forEach(([x,y])=>svg.appendChild(svgEl('circle',{cx:x,cy:y,r:1.8,class:'wf-dot'})));
+      const foldX=cx+FOLD_X*scale;
+      svg.appendChild(svgEl('line',{x1:foldX,y1:y0,x2:foldX,y2:y1,class:'wf-wire'}));
+      svg.appendChild(svgEl('circle',{cx:foldX,cy:y0,r:1.6,class:'wf-dot'}));
+      svg.appendChild(svgEl('circle',{cx:foldX,cy:y1,r:1.6,class:'wf-dot'}));
+      dimLineV(svg,x1+14,y1,y0,HGT.toFixed(1)+' cm');
+      dimLineH(svg,y1+16,x0,x1,W.toFixed(1)+' cm');
+      return svg;
+    }
+    function sideView(){
+      const svg=svgEl('svg',{viewBox:'0 0 200 170'});const scale=10,cx=60,cy=80;
+      const y0=cy-HGT/2*scale,y1=cy+HGT/2*scale;
+      const xFoldEdge=cx,xOpenEdge=cx+W*scale*0.55;
+      const zF=Z_FOLD*scale/2,zO=Z_OPEN*scale/2;
+      const d=`M ${xFoldEdge} ${y0-zF} L ${xOpenEdge} ${y0-zO} L ${xOpenEdge} ${y1-zO} L ${xFoldEdge} ${y1-zF} Z`;
+      svg.appendChild(svgEl('path',{d,class:'wf-wire'}));
+      [[xFoldEdge,y0-zF],[xOpenEdge,y0-zO],[xOpenEdge,y1-zO],[xFoldEdge,y1-zF]].forEach(([x,y])=>
+        svg.appendChild(svgEl('circle',{cx:x,cy:y,r:1.8,class:'wf-dot'})));
+      dimLineV(svg,xFoldEdge-16,y0-zF,y0-zF+(Z_FOLD*scale),Z_FOLD.toFixed(1)+' cm');
+      dimLineV(svg,xOpenEdge+16,y0-zO,y0-zO+(Z_OPEN*scale),Z_OPEN.toFixed(1)+' cm');
+      const t=svgEl('text',{x:cx+10,y:y1+26,class:'wf-dim'});t.textContent='fold →  open edge';svg.appendChild(t);
+      return svg;
+    }
+    function topView(){
+      const svg=svgEl('svg',{viewBox:'0 0 200 100'});const scale=10,cx=100,cy=50;
+      const x0=cx-W/2*scale,x1=cx+W/2*scale,zF=Z_FOLD*scale/2,zO=Z_OPEN*scale/2;
+      const d=`M ${x0} ${cy-zF} L ${x1} ${cy-zO} L ${x1} ${cy+zO} L ${x0} ${cy+zF} Z`;
+      svg.appendChild(svgEl('path',{d,class:'wf-wire'}));
+      [[x0,cy-zF],[x1,cy-zO],[x1,cy+zO],[x0,cy+zF]].forEach(([x,y])=>
+        svg.appendChild(svgEl('circle',{cx:x,cy:y,r:1.8,class:'wf-dot'})));
+      dimLineH(svg,cy+zO+16,x0,x1,W.toFixed(1)+' cm');
+      return svg;
+    }
+    function ortho(container){
+      viewBlock(container,[['FRONT — width × height',frontView()],['SIDE — thickness taper',sideView()],['TOP — width × thickness',topView()]]);
+    }
+    function id(svg){
+      const scale=16,cx=180,cy=150;
+      const x0=cx-W/2*scale,x1=cx+W/2*scale,y0=cy-HGT/2*scale,y1=cy+HGT/2*scale;
+      svg.appendChild(svgEl('rect',{x:x0,y:y0,width:x1-x0,height:y1-y0,class:'wf-wire'}));
+      [[x0,y0],[x1,y0],[x1,y1],[x0,y1]].forEach(([x,y])=>svg.appendChild(svgEl('circle',{cx:x,cy:y,r:1.8,class:'wf-dot'})));
+      const foldX=cx+FOLD_X*scale;
+      svg.appendChild(svgEl('line',{x1:foldX,y1:y0,x2:foldX,y2:y1,class:'wf-wire'}));
+      const inset=10;
+      svg.appendChild(svgEl('rect',{x:foldX+6,y:y0+inset,width:(x1-inset)-(foldX+6),height:(y1-y0)-2*inset,class:'wf-wire','stroke-dasharray':'1 3'}));
+      const emx=(foldX+x1)/2,emy=cy;
+      for(let i=-3;i<=3;i++)svg.appendChild(svgEl('circle',{cx:emx+i*5,cy:emy-Math.abs(i)*3,r:1.3,class:'wf-dot'}));
+      callout(svg,foldX,y0+20,70,40,20,40,'hinge / fold line','start');
+      callout(svg,x1,y0+10,380,30,400,30,'thicker open edge (card layers)','end');
+      callout(svg,foldX+16,y1-14,90,260,20,260,'contrast top-stitch, offset from fold','start');
+      callout(svg,emx,emy-14,emx+50,90,emx+90,90,'embossed crest + wordmark','start');
+    }
+    return {label:'Wallet',title:'Bifold Wallet',
+      l1sub:'Drag to rotate. Built as a hinged wedge — thin at the fold, thicker at the open edge.',
+      verdict:'Bifold leather wallet — hand-stitched, with an embossed brand medallion',
+      matchbasis:'MATCH BASIS: rectangular folded profile, roughly 11 × 8.5 cm · single hinge/fold line off-center · wedge thickness — thin at fold, thicker at open edge from stacked card layers · contrast top-stitching around the panel edge · embossed crest + wordmark on the front face',
+      three,ortho,id};
+  })();
+
+  // ---------------- GUITAR ----------------
+  const GUITAR=(()=>{
+    // closed outline (cm), y=0 headstock tip .. y=97 body bottom, x = offset from centerline
+    const OUT=[[-3.3,0],[-3.3,9],[-2.1,10],[-2.3,32],[-2.6,52],[-7.0,58],[-9.8,68],[-9.0,82],[-5.0,94],
+      [0,97],[5.0,94],[9.0,82],[9.8,68],[7.5,60],[8.0,48],[6.0,40],[3.0,46],[2.6,44],[2.3,32],[2.1,10],[3.3,9],[3.3,0]];
+    const LEN=97,BODYW=19.6;
+    function thickAt(y){return y<10?1.6:y<52?(1.6+(2.2-1.6)*(y-10)/42):4.4;}
+    function three(canvas){
+      const scene=new THREE.Scene();const cam=new THREE.PerspectiveCamera(35,1,0.1,100);
+      const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+      function size(){const r=canvas.getBoundingClientRect();renderer.setSize(r.width,r.height,false);
+        cam.aspect=r.width/r.height;cam.updateProjectionMatrix();}
+      const group=new THREE.Group();scene.add(group);
+      const dotColor=CSSVAR('--wdot')||'#c9a227',lineColor=CSSVAR('--wl')||'#1f7a45',amber=CSSVAR('--wamb')||'#9a6b00';
+      const s=0.045;
+      const front=OUT.map(([x,y])=>new THREE.Vector3(x*s,(LEN-y)*s,thickAt(y)/2*s));
+      const back=OUT.map(([x,y])=>new THREE.Vector3(x*s,(LEN-y)*s,-thickAt(y)/2*s));
+      const allPts=[...front,...back];
+      const segPts=[];
+      for(let i=0;i<OUT.length;i++){const j=(i+1)%OUT.length;segPts.push(front[i],front[j]);segPts.push(back[i],back[j]);}
+      for(let i=0;i<OUT.length;i++)segPts.push(front[i],back[i]);
+      // pickup rectangle (P90) on front face
+      const pu=[[-3.2,74],[3.2,74],[3.2,81],[-3.2,81]].map(([x,y])=>{
+        const t=thickAt(y)/2*s+0.01*s;return new THREE.Vector3(x*s,(LEN-y)*s,t);});
+      for(let i=0;i<4;i++){segPts.push(pu[i],pu[(i+1)%4]);allPts.push(pu[i]);}
+      // bridge line + control knob dots
+      const bridgeY=88,bt=thickAt(bridgeY)/2*s+0.01*s;
+      const br1=new THREE.Vector3(-3*s,(LEN-bridgeY)*s,bt),br2=new THREE.Vector3(3*s,(LEN-bridgeY)*s,bt);
+      segPts.push(br1,br2);allPts.push(br1,br2);
+      const knobs=[[6,90],[6,94]].map(([x,y])=>{const t=thickAt(y)/2*s+0.01*s;return new THREE.Vector3(x*s,(LEN-y)*s,t);});
+      allPts.push(...knobs);
+      // strings: nut(y=10) to bridge(y=88)
+      const stringXs=[-1.6,-1.0,-0.35,0.35,1.0,1.6];
+      stringXs.forEach(x=>{
+        const t1=thickAt(10)/2*s+0.008*s,t2=thickAt(bridgeY)/2*s+0.008*s;
+        const a=new THREE.Vector3(x*s,(LEN-10)*s,t1),b=new THREE.Vector3(x*s,(LEN-bridgeY)*s,t2);
+        segPts.push(a,b);
+      });
+      // tuner dots at headstock
+      const tuners=[[-4.4,2],[-4.4,4.5],[-4.4,7],[4.4,2],[4.4,4.5],[4.4,7]].map(([x,y])=>new THREE.Vector3(x*s,(LEN-y)*s,0.5*s));
+      allPts.push(...tuners);
+      group.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(allPts),new THREE.PointsMaterial({color:dotColor,size:0.05})));
+      group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(segPts),new THREE.LineBasicMaterial({color:lineColor,transparent:true,opacity:.85})));
+      const stringGeo=new THREE.BufferGeometry().setFromPoints(stringXs.flatMap(x=>{
+        const t1=thickAt(10)/2*s+0.008*s,t2=thickAt(bridgeY)/2*s+0.008*s;
+        return [new THREE.Vector3(x*s,(LEN-10)*s,t1),new THREE.Vector3(x*s,(LEN-bridgeY)*s,t2)];}));
+      group.add(new THREE.LineSegments(stringGeo,new THREE.LineBasicMaterial({color:amber,transparent:true,opacity:.7})));
+      group.position.y=-LEN*s*0.5*0.9;cam.position.set(0.3,0,6.2);cam.lookAt(0,-0.3,0);
+      return mountOrbit(canvas,renderer,scene,cam,group,size,-0.05);
+    }
+    function outlinePath(scale,cx,cyTop){
+      let d=`M ${cx+OUT[0][0]*scale} ${cyTop+OUT[0][1]*scale}`;
+      OUT.forEach(([x,y])=>d+=` L ${cx+x*scale} ${cyTop+y*scale}`);d+=' Z';return d;
+    }
+    function frontView(){
+      const svg=svgEl('svg',{viewBox:'0 0 200 260'});const scale=1.9,cx=100,cyTop=8;
+      svg.appendChild(svgEl('path',{d:outlinePath(scale,cx,cyTop),class:'wf-wire'}));
+      OUT.forEach(([x,y])=>svg.appendChild(svgEl('circle',{cx:cx+x*scale,cy:cyTop+y*scale,r:1.4,class:'wf-dot'})));
+      dimLineV(svg,178,cyTop,cyTop+LEN*scale,LEN.toFixed(0)+' cm');
+      dimLineH(svg,cyTop+66*scale,cx-BODYW/2*scale,cx+BODYW/2*scale,BODYW.toFixed(0)+' cm');
+      return svg;
+    }
+    function sideView(){
+      const svg=svgEl('svg',{viewBox:'0 0 200 260'});const scale=1.9,cx=140,cyTop=8;
+      const ys=[0,10,52,LEN];const pts=ys.map(y=>[cx+thickAt(Math.min(y,LEN-0.1))*scale,cyTop+y*scale]);
+      let d=`M ${cx} ${cyTop}`;pts.forEach(p=>d+=` L ${p[0]} ${p[1]}`);d+=` L ${cx} ${cyTop+LEN*scale} Z`;
+      svg.appendChild(svgEl('path',{d,class:'wf-wire'}));
+      pts.forEach(p=>svg.appendChild(svgEl('circle',{cx:p[0],cy:p[1],r:1.6,class:'wf-dot'})));
+      dimLineH(svg,cyTop-4,cx,cx+1.6*scale,'1.6');
+      dimLineH(svg,cyTop+52*scale+10,cx,cx+2.2*scale,'2.2');
+      dimLineH(svg,cyTop+LEN*scale+10,cx,cx+4.4*scale,'4.4 cm');
+      return svg;
+    }
+    function topView(){
+      const svg=svgEl('svg',{viewBox:'0 0 200 100'});const scale=6,cx=100,cy=50;
+      const w=BODYW/2*scale,t=4.4/2*scale;
+      svg.appendChild(svgEl('rect',{x:cx-w,y:cy-t,width:w*2,height:t*2,class:'wf-wire'}));
+      [[cx-w,cy-t],[cx+w,cy-t],[cx+w,cy+t],[cx-w,cy+t]].forEach(([x,y])=>svg.appendChild(svgEl('circle',{cx:x,cy:y,r:1.8,class:'wf-dot'})));
+      dimLineH(svg,cy+t+16,cx-w,cx+w,BODYW.toFixed(0)+' cm');
+      dimLineV(svg,cx+w+16,cy+t,cy-t,'4.4 cm');
+      return svg;
+    }
+    function ortho(container){
+      viewBlock(container,[['FRONT — length × body width',frontView()],['SIDE — thickness by section',sideView()],['TOP — body width × thickness',topView()]]);
+    }
+    function id(svg){
+      const scale=2.6,cx=190,cyTop=6;
+      svg.appendChild(svgEl('path',{d:outlinePath(scale,cx,cyTop),class:'wf-wire'}));
+      OUT.forEach(([x,y])=>svg.appendChild(svgEl('circle',{cx:cx+x*scale,cy:cyTop+y*scale,r:1.4,class:'wf-dot'})));
+      callout(svg,cx+6*scale,cyTop+40*scale,60,50,15,50,'pointed cutaway horn','start');
+      callout(svg,cx-2.6*scale,cyTop+52*scale,60,110,15,110,'set neck-to-body join','start');
+      callout(svg,cx+3.3*scale,cyTop+4*scale,340,20,405,20,'3-per-side tuners','end');
+      callout(svg,cx-2*scale,cyTop+77*scale,60,190,15,190,'single P90-style pickup','start');
+      callout(svg,cx,cyTop+88*scale,340,230,405,230,'wraparound bridge/tailpiece','end');
+    }
+    return {label:'Guitar',title:'Electric Guitar',
+      l1sub:'Drag to rotate. Built by extruding the body/neck silhouette to a stepped thickness.',
+      verdict:'Solid-body electric guitar, single-cutaway — Gibson Les Paul Junior style',
+      matchbasis:'MATCH BASIS: single pointed cutaway horn at the neck/body join · slab solid body, no bevels · one P90-style single-coil pickup near the bridge · wraparound combined bridge/tailpiece · open-book 3-per-side headstock',
+      three,ortho,id};
+  })();
+
+  // shared orbit/auto-rotate mount + animation loop, returns {stop()}
+  function mountOrbit(canvas,renderer,scene,cam,group,size,initRotX){
+    let dragging=false,lastX=0,lastY=0,rotY=0.55,rotX=(initRotX!==undefined?initRotX:-0.1),autorotate=true,idleT=0,running=true;
+    function applyRot(){group.rotation.y=rotY;group.rotation.x=rotX;}
+    applyRot();
+    function down(x,y){dragging=true;autorotate=false;lastX=x;lastY=y;}
+    function move(x,y){if(!dragging)return;rotY+=(x-lastX)*0.008;rotX+=(y-lastY)*0.006;
+      rotX=Math.max(-0.9,Math.min(0.9,rotX));lastX=x;lastY=y;applyRot();}
+    function up(){dragging=false;idleT=0;}
+    const md=e=>down(e.clientX,e.clientY),mm=e=>move(e.clientX,e.clientY),mu=up;
+    const ts=e=>{const t=e.touches[0];down(t.clientX,t.clientY);},tm=e=>{const t=e.touches[0];move(t.clientX,t.clientY);};
+    canvas.addEventListener('mousedown',md);window.addEventListener('mousemove',mm);window.addEventListener('mouseup',mu);
+    canvas.addEventListener('touchstart',ts,{passive:true});canvas.addEventListener('touchmove',tm,{passive:true});canvas.addEventListener('touchend',mu);
+    size();const onResize=()=>size();window.addEventListener('resize',onResize);
+    function tick(){
+      if(!running)return;
+      if(autorotate){rotY+=0.0035;applyRot();}else{idleT++;if(idleT>90)autorotate=true;}
+      renderer.render(scene,cam);requestAnimationFrame(tick);
+    }
+    tick();
+    return {stop(){running=false;window.removeEventListener('mousemove',mm);window.removeEventListener('mouseup',mu);
+      window.removeEventListener('resize',onResize);renderer.dispose();
+      try{renderer.forceContextLoss();}catch(e){}}};
+  }
+
+  return {objects:[BOTTLE,WALLET,GUITAR]};
+})();
+
+/* pressing the red LOST ITEM marker on the map opens the survey popup */
+let wfStage=null;
+document.addEventListener('click',e=>{
+  if(!e.target.closest||!e.target.closest('.item')||!itemInfo)return;
+  if(!itemInfo.obj){                       // random object, chosen once per detection
+    itemInfo.obj=WF.objects[Math.floor(Math.random()*WF.objects.length)];
+    itemInfo.conf=87+Math.floor(Math.random()*12);
+  }
+  showDet(itemInfo);
+});
+function showDet(it){
+  const o=it.obj;
+  if(wfStage){wfStage.stop();wfStage=null;}
+  $('d-title').textContent=o.title+' — '+o.label+' match';
+  $('d-loc').textContent='Found near '+it.area.name+' · ≈'+it.dist+' m from BCN '+it.beacon.id;
+  $('wf-l1sub').textContent=o.l1sub;
+  $('wf-verdict').textContent=o.verdict;
+  $('wf-basis').textContent=o.matchbasis;
+  $('wf-conf').textContent='Match confidence: '+it.conf+'%';
+  $('wf-ortho').innerHTML='';$('wf-idsvg').innerHTML='';
+  $('dmod').classList.add('show');$('dmod').scrollTop=0;
+  const c=$('wf-stage'),f=c.cloneNode();c.replaceWith(f);f.id='wf-stage';
+  try{wfStage=o.three(f);}catch(err){wfStage=null;}   // 3D layer needs WebGL; layers 2-3 still render without it
+  o.ortho($('wf-ortho'));o.id($('wf-idsvg'));
+}
+function closeDet(){
+  if(wfStage){wfStage.stop();wfStage=null;}
+  $('dmod').classList.remove('show');
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('dmod').classList.contains('show'))closeDet();});
 </script>
 </body>
 </html>
