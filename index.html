@@ -382,7 +382,7 @@ const $=id=>document.getElementById(id);
 let map,beaconLayer,lineLayer,itemMarker,selected=null,BEACONS=[];
 let scanDone=false,itemInfo=null,curSid='',raf=null,cdInt=null;
 let logs=[],stats=[],cil=[];
-let locEnabled=false,rsOpen=false,locState='initial',connecting=false,connTimer=null,connMsg='';
+let locEnabled=true,rsOpen=false,locState='initial',connecting=false,connTimer=null,connMsg='';
 const onlineBs=()=>BEACONS.filter(b=>b.on);
 const dm=(a,b)=>Math.hypot((a[0]-b[0])*M_LAT,(a[1]-b[1])*M_LNG);
 const areaLL=a=>p2ll(a.x,a.y);
