@@ -186,6 +186,19 @@ input:focus,select:focus{border-color:var(--g2);box-shadow:0 0 0 3px rgba(31,122
 .wf-conf{display:inline-block;margin-top:.6rem;font-size:.78rem;font-weight:600;background:var(--gl);color:var(--g);border:1px solid #b9d6c3;padding:.2rem .65rem}
 .wf-foot{font-size:.74rem;color:var(--mu);border-top:1px solid var(--line);padding-top:.7rem}
 @media(max-width:760px){.dcard{padding:1rem .9rem 1.2rem}.dhead h3{font-size:1.05rem}}
+.item b::after{content:" ▸ tap"}
+.fchip{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:500;background:var(--g);color:#fff;border:0;border-bottom:2px solid var(--gold);padding:.4rem 1rem;font-size:.8rem;font-weight:600;max-width:92%}
+.fchip:hover{background:var(--g2)}
+#v-map.focus .hint{display:none}
+#v-map.focus .pin{display:none}
+#v-map.focus .info{display:none!important}
+.wf-acc{stroke:var(--wamb);stroke-width:.9;fill:none;stroke-dasharray:3 2}
+.ianim{position:fixed;inset:0;z-index:3500;background:rgba(20,83,45,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+.ianim.show{opacity:1;pointer-events:all}
+.ianim canvas{max-width:80vw;height:auto}
+.ianim h3{font-family:var(--serif);color:var(--gold2);margin-top:.8rem;font-size:1rem;text-align:center;padding:0 1rem}
+.ianim .pb{width:min(280px,80vw);height:4px;background:rgba(246,237,200,.2);margin-top:1rem}
+.ianim .pb i{display:block;height:100%;width:0;background:var(--gold)}
 </style>
 </head>
 <body>
@@ -229,6 +242,7 @@ input:focus,select:focus{border-color:var(--g2);box-shadow:0 0 0 3px rgba(31,122
       <div class="view" id="v-map">
         <div id="map"></div>
         <div class="hint">Select an area to see its beacons</div>
+        <button class="fchip hidden" id="fchip" onclick="toggleFocus()"></button>
         <div class="info hidden" id="info"></div>
         <div class="legend">
           <div><span style="background:#c9a227"></span>Area</div>
@@ -342,6 +356,12 @@ input:focus,select:focus{border-color:var(--g2);box-shadow:0 0 0 3px rgba(31,122
 
     <div class="wf-foot">Dimensions are approximate, scaled from reference photos — not manufacturer specs.</div>
   </div>
+</div>
+
+<div class="ianim" id="ianim">
+  <canvas id="ia-c" width="280" height="280"></canvas>
+  <h3 id="ia-t">Locking onto beacon signal…</h3>
+  <div class="pb"><i id="ia-b"></i></div>
 </div>
 
 <script>
@@ -751,11 +771,13 @@ Object.values(QRS).forEach(l=>l.forEach(q=>{try{q.img=makeImg(q.payload);}catch(
 (function(){const s=LS.get('bn_sess','');if(s&&regIDs.includes(s)&&PW[s]){stuUser=s;openStudent();}})();
 
 /* ═════════════════════════════════════════════════════════════
-   DETECTED-ITEM POPUP — wireframe object survey (bottle / wallet / guitar)
-   Everything below lives in its own scope (WF) so it cannot clash
-   with the functions above.
+   DETECTED-ITEM POPUP — wireframe object survey
+   A small parametric model library: every model is built from points
+   and edges, and the same geometry feeds the 3D view, the three
+   orthographic views and the identification layer.
    ═════════════════════════════════════════════════════════════ */
 const WF=(()=>{
+  const PI=Math.PI;
   function svgEl(tag,attrs){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
     for(const k in attrs)e.setAttribute(k,attrs[k]);return e;}
   function dimLineV(svg,x,y1,y2,label){
@@ -768,7 +790,6 @@ const WF=(()=>{
     svg.appendChild(svgEl('line',{x1,y1:y-4,x2:x1,y2:y+4,class:'wf-wire'}));
     svg.appendChild(svgEl('line',{x1:x2,y1:y-4,x2,y2:y+4,class:'wf-wire'}));
     const t=svgEl('text',{x:(x1+x2)/2-14,y:y+13,class:'wf-dim'});t.textContent=label;svg.appendChild(t);}
-  /* colours come from the popup's own BEACONET palette */
   const CSSVAR=n=>getComputedStyle($('dmod').querySelector('.dcard')).getPropertyValue(n).trim();
   function callout(svg,px,py,lx,ly,tx,ty,label,anchor){
     svg.appendChild(svgEl('circle',{cx:px,cy:py,r:2.2,class:'wf-pt'}));
@@ -780,300 +801,318 @@ const WF=(()=>{
     list.forEach(([label,svg])=>{
       const wrap=document.createElement('div');wrap.className='wf-view';
       const h=document.createElement('h5');h.textContent=label;
-      wrap.appendChild(h);wrap.appendChild(svg);container.appendChild(wrap);});
+      wrap.appendChild(h);wrap.appendChild(svg);container.appendChild(wrap);});}
+
+  /* ── geometry builder (cm, y up, +z towards the viewer) ── */
+  function geo(){
+    const segs=[],dots=new Map(),feats=[];
+    const dot=p=>dots.set(p.map(v=>Math.round(v*50)).join(','),p);
+    const g={segs,dots,feats,dot};
+    g.seg=(a,b,acc)=>{segs.push([a,b,!!acc]);dot(a);dot(b);return g;};
+    g.poly=(pts,closed,acc)=>{const n=closed?pts.length:pts.length-1;for(let i=0;i<n;i++)g.seg(pts[i],pts[(i+1)%pts.length],acc);return g;};
+    g.slab=(x0,x1,y0,y1,t0,t1,cz)=>{cz=cz||0;const f=[],b=[];
+      [[x0,y0,t0],[x1,y0,t1],[x1,y1,t1],[x0,y1,t0]].forEach(([x,y,t])=>{f.push([x,y,cz+t/2]);b.push([x,y,cz-t/2]);});
+      g.poly(f,true);g.poly(b,true);for(let i=0;i<4;i++)g.seg(f[i],b[i]);return g;};
+    g.box=(cx,cy,cz,w,h,d)=>g.slab(cx-w/2,cx+w/2,cy-h/2,cy+h/2,d,d,cz);
+    const P=(c,u,v,pl)=>pl==='xy'?[c[0]+u,c[1]+v,c[2]]:pl==='xz'?[c[0]+u,c[1],c[2]+v]:[c[0],c[1]+u,c[2]+v];
+    g.ring=(c,r,pl,N,ry,acc)=>{N=N||16;const pts=[];for(let i=0;i<N;i++){const a=2*PI*i/N;pts.push(P(c,Math.cos(a)*r,Math.sin(a)*(ry||r),pl));}g.poly(pts,true,acc);return pts;};
+    g.arc=(c,r,a0,a1,pl,n,ry,acc)=>{n=n||10;const pts=[];for(let i=0;i<=n;i++){const a=a0+(a1-a0)*i/n;pts.push(P(c,Math.cos(a)*r,Math.sin(a)*(ry||r),pl));}g.poly(pts,false,acc);return pts;};
+    g.rev=(prof,cx,cz,N)=>{N=N||16;const rs=prof.map(([y,r])=>g.ring([cx,y,cz],r,'xz',N));
+      for(let k=0;k<rs.length-1;k++)for(let j=0;j<N;j++)g.seg(rs[k][j],rs[k+1][j]);return rs;};
+    g.flat=(pts,t,cz)=>{cz=cz||0;const f=pts.map(([x,y])=>[x,y,cz+t/2]),b=pts.map(([x,y])=>[x,y,cz-t/2]);
+      g.poly(f,true);g.poly(b,true);f.forEach((p,i)=>g.seg(p,b[i]));return g;};
+    g.feat=(p,label)=>{feats.push({p,label});return g;};
+    return g;
+  }
+  const rot=(pts,a)=>pts.map(([x,y])=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)]);
+  const tr=(pts,dx,dy)=>pts.map(([x,y])=>[x+dx,y+dy]);
+  const rect=(cx,cy,w,h)=>[[cx-w/2,cy-h/2],[cx+w/2,cy-h/2],[cx+w/2,cy+h/2],[cx-w/2,cy+h/2]];
+  const at=(pts,z)=>pts.map(([x,y])=>[x,y,z]);
+  function bb(g){const m=[1e9,1e9,1e9],M=[-1e9,-1e9,-1e9];
+    g.dots.forEach(p=>{for(let i=0;i<3;i++){m[i]=Math.min(m[i],p[i]);M[i]=Math.max(M[i],p[i]);}});
+    return {m,M,s:[M[0]-m[0],M[1]-m[1],M[2]-m[2]],c:[(m[0]+M[0])/2,(m[1]+M[1])/2,(m[2]+M[2])/2]};}
+
+  /* ── builders ── */
+  function wallet(o){
+    const g=geo(),x0=-o.w/2,x1=o.w/2,y0=-o.h/2,y1=o.h/2,t0=o.t0,t1=o.t1||o.t0;
+    g.slab(x0,x1,y0,y1,t0,t1);
+    const zf=x=>(t0+(t1-t0)*(x-x0)/(x1-x0))/2+0.01;
+    const fo=o.folds||[];
+    fo.forEach((f,i)=>{const x=x0+o.w*f;g.seg([x,y0,zf(x)],[x,y1,zf(x)]);if(i===0)g.feat([x,y1,zf(x)],o.foldLabel||'hinge / fold line');});
+    const fx=fo.length?x0+o.w*fo[0]:x0;
+    if(o.stitch){const a=fo.length?fx+0.4:x0+0.5,b=x1-0.5,c=y0+0.5,d=y1-0.5;
+      g.poly([[a,c],[b,c],[b,d],[a,d]].map(([x,y])=>[x,y,zf(x)]),true,true);g.feat([b,d,zf(b)],'contrast top-stitch');}
+    if(o.slots){o.slots.forEach(f=>{const y=y0+o.h*f;g.seg([x0+.4,y,zf(0)],[x1-.4,y,zf(0)]);});
+      g.feat([0,y0+o.h*o.slots[0],zf(0)],'stacked card slots');}
+    if(o.zip){const y=y1-0.7,z=zf(0);g.seg([x0+.5,y,z],[x1-.5,y,z],true);
+      g.poly(at(rect(x1-1.9,y,1.5,1),z+.02),true);g.feat([x1-1.9,y,z],'zipper track + pull');}
+    if(o.emblem){const ex=(fx+x1)/2,k=o.w/11;
+      for(let i=-3;i<=3;i++)g.dot([ex+i*.5*k,Math.abs(i)*.22*k,zf(ex)+.02]);g.feat([ex,0,zf(ex)],'embossed crest');}
+    if(o.clip){g.flat(rect(0,0,2,o.h+.4),t0+.3);g.feat([0,y1+.2,0],'metal money clip');}
+    if(o.snap){g.ring([0,y1-1.6,zf(0)+.02],.5,'xy',10);g.feat([0,y1-1.6,zf(0)],'snap button');}
+    if(o.band){const x=x1-1.4;g.poly(at(rect(x+.4,0,.8,o.h),zf(x)+.02),true);g.feat([x+.4,y0,zf(x)],'elastic closure band');}
+    if(o.strap){g.arc([x1,y1-1.5,0],2.2,-1.2,1.9,'xy',10);g.feat([x1+2.2,y1-1.5,0],'wrist strap loop');}
+    return g;
+  }
+  function bottle(prof,fs,more){const g=geo();g.rev(prof,0,0,16);fs.forEach(f=>g.feat(f[0],f[1]));if(more)more(g);return g;}
+  const mir=h=>[...h,...h.slice(0,-1).reverse().map(([x,y])=>[-x,y])];
+  const OUT_LP=[[-3.3,0],[-3.3,9],[-2.1,10],[-2.3,32],[-2.6,52],[-7.0,58],[-9.8,68],[-9.0,82],[-5.0,94],[0,97],[5.0,94],[9.0,82],[9.8,68],[7.5,60],[8.0,48],[6.0,40],[3.0,46],[2.6,44],[2.3,32],[2.1,10],[3.3,9],[3.3,0]];
+  const OUT_ST=mir([[3.3,0],[3.3,9],[2.1,10],[2.4,50],[4.0,54],[7.4,48],[9.2,58],[8.2,66],[10.6,76],[10.8,86],[8.2,95],[0,97]]);
+  const OUT_AC=mir([[3.0,0],[3.0,16],[2.2,18],[2.5,48],[8,52],[14,58],[12.5,66],[11,74],[15,82],[19,92],[16,99],[0,101]]);
+  function guitar(o){
+    const g=geo(),L=o.len,th=y=>y<10?1.6:y<o.bs?1.6+(o.nt-1.6)*(y-10)/(o.bs-10):o.bt,zt=y=>th(y)/2+.02;
+    const f=o.out.map(([x,y])=>[x,L-y,th(y)/2]),b=o.out.map(([x,y])=>[x,L-y,-th(y)/2]);
+    g.poly(f,true);g.poly(b,true);f.forEach((p,i)=>g.seg(p,b[i]));
+    (o.pu||[]).forEach(([y,w])=>g.poly(at([[-w,L-y],[w,L-y],[w,L-y-o.puH],[-w,L-y-o.puH]],zt(y)),true));
+    g.seg([-o.brw,L-o.br,zt(o.br)],[o.brw,L-o.br,zt(o.br)]);
+    [-1.6,-1,-.35,.35,1,1.6].forEach(x=>g.seg([x,L-10,zt(10)],[x,L-o.br,zt(o.br)],true));
+    [2,4.5,7].forEach(y=>{g.dot([-4.4,L-y,.5]);if(!o.one)g.dot([4.4,L-y,.5]);});
+    if(o.hole){g.ring([0,L-o.hole,zt(o.hole)],5.2,'xy',20);}
+    o.fs.forEach(([x,y,l])=>g.feat([x,L-y,zt(y)],l));
+    return g;
+  }
+  function phone(o){
+    const g=geo(),x0=-o.w/2,x1=o.w/2,y0=-o.h/2,y1=o.h/2,z=o.t/2+.01;
+    g.slab(x0,x1,y0,y1,o.t,o.t);
+    if(!o.hinge){g.poly(at(rect(0,0,o.w-.6,o.h-.8),z),true,true);g.feat([0,0,z],'edge-to-edge screen');}
+    else{g.seg([x0,0,z],[x1,0,z]);g.seg([x0,0,-z],[x1,0,-z]);g.poly(at(rect(0,y1-1.4,2.8,1.6),z),true,true);
+      g.feat([x1,0,z],'hinge line');g.feat([0,y1-1.4,z],'cover display');}
+    const LP={1:[[0,0]],2:[[0,0],[0,-1.7]],3:[[0,0],[0,-1.8],[1.7,-.9]]}[o.lens]||[];
+    LP.forEach(([dx,dy])=>g.ring([x0+1.4+dx,y1-1.5+dy,-z],.6,'xy',10));
+    if(LP.length)g.feat([x0+1.4,y1-1.5,-z],'rear camera lens');
+    if(o.btn){g.seg([x1,y1-3.6,0],[x1,y1-6,0]);g.feat([x1,y1-4.8,0],'side power button');}
+    if(o.bump){[[x0,y0],[x1,y0],[x0,y1],[x1,y1]].forEach(([x,y])=>g.box(x+(x<0?.3:-.3),y+(y<0?.3:-.3),0,.9,.9,o.t+.5));g.feat([x1-.3,y0+.3,0],'shock-absorbing corner');}
+    return g;
+  }
+  function card(o){
+    const g=geo(),w=o.w||8.56,h=o.h||5.4,t=o.t||.1,z=t/2+.01;
+    g.slab(-w/2,w/2,-h/2,h/2,t,t);
+    if(o.chip){g.poly(at(rect(-2.7,.1,1.4,1.2),z),true,true);g.feat([-2.7,.1,z],'EMV chip');}
+    if(o.photo){g.poly(at(rect(2.5,-.1,2.6,3),z),true,true);g.feat([2.5,-.1,z],'photo window');}
+    if(o.slot){g.poly(at(rect(0,h/2-.5,1.6,.4),z),true);g.feat([0,h/2-.5,z],'lanyard slot');}
+    if(o.stripe){g.poly(at([[-w/2,1.3],[w/2,1.3],[w/2,.5],[-w/2,.5]],-z),true,true);g.feat([w/2,.9,-z],'magnetic stripe');}
+    if(o.digits){for(let j=0;j<4;j++)for(let i=0;i<4;i++)g.dot([-3.3+j*1.9+i*.32,-1.2,z]);g.feat([0,-1.2,z],'embossed number');}
+    if(o.loop){g.ring([0,h/2+.9,0],.9,'xy',10);g.feat([0,h/2+1.8,0],'badge clip loop');}
+    return g;
+  }
+  function bag(o){
+    const g=geo();
+    if(o.k==='pack'){
+      g.box(0,0,0,30,42,15);g.box(0,-8,9.5,22,16,4.5);
+      g.seg([-15,14,7.5],[15,14,7.5],true);
+      g.arc([0,21,0],3.5,0,PI,'xy',8);
+      [-1,1].forEach(s=>g.poly([[s*8,20,-7.6],[s*11,6,-10],[s*9,-12,-10],[s*7,-20,-7.6]]));
+      g.feat([0,24.5,0],'top carry handle').feat([0,-8,11.8],'front pocket').feat([-11,6,-10],'padded shoulder strap').feat([8,14,7.5],'main zip');
+    }else if(o.k==='tote'){
+      const T=[[-19,15,6],[19,15,6],[19,15,-6],[-19,15,-6]],B=[[-15,-15,5],[15,-15,5],[15,-15,-5],[-15,-15,-5]];
+      g.poly(T,true);g.poly(B,true);T.forEach((p,i)=>g.seg(p,B[i]));
+      [[-8,6],[8,6],[-8,-6],[8,-6]].forEach(([x,z])=>g.arc([x,15,z],4,0,PI,'xy',8,10));
+      g.feat([8,25,6],'twin carry handles').feat([19,15,6],'wide open top').feat([15,-15,5],'tapered body');
+    }else if(o.k==='sling'){
+      g.box(0,0,0,24,16,7);g.poly(at([[-12,8],[12,8],[12,1],[-12,1]],3.52),true,true);g.seg([-12,1,3.52],[12,1,3.52]);
+      g.arc([0,8,0],12,0,PI,'xy',16,24);
+      g.feat([0,32,0],'adjustable strap').feat([0,4.5,3.5],'flap closure').feat([12,-4,0],'compact body');
+    }else{
+      const rs=[-24,-12,0,12,24].map(x=>g.ring([x,0,0],11,'yz',14,10));
+      for(let k=0;k<rs.length-1;k++)rs[k].forEach((p,j)=>g.seg(p,rs[k+1][j]));
+      [-3,3].forEach(z=>g.arc([0,10,z],7,0,PI,'xy',10,6));
+      g.feat([0,16,3],'twin top handles').feat([24,0,0],'end panel').feat([-12,-10,0],'barrel body');
+    }
+    return g;
+  }
+  function umbrella(o){
+    const g=geo();g.rev(o.prof,0,0,12);const top=o.prof[o.prof.length-1][0];
+    if(o.hook){g.arc([3.2,top,0],3.2,PI,0,'xy',10);g.seg([6.4,top,0],[6.4,top-4,0]);}
+    if(o.loop){g.ring([0,top+1.6,0],1.5,'xy',10);}
+    o.fs.forEach(f=>g.feat(f[0],f[1]));
+    return g;
+  }
+  const BLADE=len=>[[-.5,-1],[.5,-1],[.5,-len*.5],[.1,-len*.58],[.5,-len*.66],[.1,-len*.74],[.5,-len*.82],[.5,-len],[-.5,-len]];
+  function keys(o){
+    const g=geo();
+    if(o.k==='ring'){
+      g.ring([0,3.6,0],1.7,'xy',14);
+      [[-.6,1.6,.2,6.5],[.7,1.6,-.25,5.5]].forEach(([dx,dy,a,len])=>{g.ring([dx,dy,0],.9,'xy',10);g.flat(tr(rot(BLADE(len),a),dx,dy),.25);});
+      g.feat([0,5.3,0],'split key ring').feat([-1.6,-3.2,0],'cut brass blade').feat([.9,-2.6,0],'key teeth');
+    }else if(o.k==='fob'){
+      g.slab(-2.1,2.1,-3.5,3.5,1.4,1.4);g.ring([0,4.5,0],.9,'xy',10);
+      [1.4,0,-1.4].forEach(y=>g.poly(at(rect(0,y,1.8,.9),.72),true,true));
+      g.flat(tr(BLADE(6.5),0,-2.5),.25);
+      g.feat([0,1.4,.72],'remote buttons').feat([0,5.4,0],'key ring hole').feat([0,-8.5,0],'flip-out key blade').feat([-2.1,0,0],'plastic fob shell');
+    }else{
+      g.ring([0,6.5,0],1.6,'xy',14);g.ring([-1,2.2,0],.9,'xy',10);g.flat(tr(rot(BLADE(6),.1),-1,2.2),.25);
+      g.flat(tr(rect(0,-2.6,3.6,5.2),3.4,4.2),.3);g.ring([3.4,3.3,0],.5,'xy',8);
+      g.feat([0,8.1,0],'split key ring').feat([-1.4,-2.5,0],'single key').feat([5.2,1.6,0],'name tag');
+    }
+    return g;
+  }
+  function charger(o){
+    const g=geo();
+    if(o.k==='brick'){
+      g.box(0,0,0,12,5,3);g.box(-1.1,0,2.15,.4,2,1.3);g.box(1.1,0,2.15,.4,2,1.3);
+      const cp=[];for(let i=0;i<=12;i++)cp.push([-6-i*2,Math.sin(i*.7)*1.5,0]);g.poly(cp,false,true);
+      g.box(-30,0,0,2.2,1.4,1.4);g.dot([4,1.2,1.52]);
+      g.feat([0,2.5,1.5],'power brick').feat([-1.1,0,2.8],'two-pin AC plug').feat([-18,1.4,0],'DC cable').feat([-30,.7,0],'barrel connector').feat([4,1.2,1.52],'status LED');
+    }else if(o.k==='cube'){
+      g.box(0,0,0,3.6,3.6,3.6);g.box(-.7,0,-2.2,.3,1.4,1.0);g.box(.7,0,-2.2,.3,1.4,1.0);
+      g.poly(at(rect(0,0,1.6,.7),1.81),true,true);
+      g.feat([0,0,1.8],'USB-A port').feat([.7,0,-2.7],'folding AC prongs').feat([1.8,1.8,0],'cube body');
+    }else{
+      g.box(0,0,0,14,7,2.4);for(let i=0;i<4;i++)g.dot([-2.4+i*1.6,-2.4,1.22]);
+      g.poly(at(rect(0,1,6,2),1.21),true,true);g.poly([[7,.8,-.8],[7,.8,.8],[7,-.2,.8],[7,-.2,-.8]],true);
+      g.feat([-2.4,-2.4,1.2],'LED charge level').feat([7,.3,0],'USB-C port').feat([0,1,1.2],'label panel');
+    }
+    return g;
+  }
+  function glasses(o){
+    const g=geo(),sh=o.shape,cx=3.5;
+    [-1,1].forEach(s=>{
+      if(sh==='rect')g.poly(at(rect(s*cx,0,4.8,3.4),0),true);
+      else g.ring([s*cx,sh==='avi'?-.3:0,0],sh==='avi'?3:2.4,'xy',18,sh==='avi'?2.5:2.4);
+      const ox=s*(cx+(sh==='rect'?2.4:sh==='avi'?3:2.4));
+      g.seg([ox,.3,0],[ox+s*.2,.3,-13.5]);g.seg([ox+s*.2,.3,-13.5],[ox+s*.2,-1.7,-14.8]);g.dot([ox,.3,-.3]);
+    });
+    g.seg([-1.1,.5,0],[1.1,.5,0]);
+    g.feat([cx,sh==='rect'?1.7:2.4,0],sh==='avi'?'teardrop lens':sh==='rect'?'rectangular rim':'round wire rim').feat([0,.5,0],'nose bridge').feat([-cx-2.6,.3,-7],'folding temple arm').feat([cx+2.5,.3,-.3],'spring hinge');
+    return g;
+  }
+  function headphones(o){
+    const g=geo(),r=o.r;
+    g.arc([0,0,0],r,0,PI,'xy',16,o.rh);
+    [-1,1].forEach(s=>{
+      const a=g.ring([s*r,-1,0],o.cr,'yz',14,o.cr*1.15),b=g.ring([s*(r+o.cd),-1,0],o.cr,'yz',14,o.cr*1.15);
+      a.forEach((p,j)=>g.seg(p,b[j]));
+    });
+    g.feat([0,o.rh,0],'padded headband').feat([r+o.cd,-1,0],'oval ear cup').feat([-r,-o.cr,0],'ear cushion').feat([-r-o.cd,-o.cr*1.1,0],'cable jack port');
+    return g;
+  }
+  function earcase(){
+    const g=geo();g.slab(-3,3,-2.5,2.5,2.6,2.6);
+    g.poly([[-3,.8,1.3],[3,.8,1.3],[3,.8,-1.3],[-3,.8,-1.3]],true,true);
+    g.dot([0,-1.4,1.32]);g.poly([[-.6,-2.5,-.3],[.6,-2.5,-.3],[.6,-2.5,.3],[-.6,-2.5,.3]],true);
+    g.feat([0,.8,1.3],'hinged lid seam').feat([0,-1.4,1.3],'status LED').feat([0,-2.5,0],'USB-C charge port').feat([3,0,0],'pill-shaped case');
+    return g;
+  }
+  function laptop(o){
+    const g=geo(),x0=-o.w/2,x1=o.w/2,y0=-o.h/2,y1=o.h/2,z=o.t/2+.01;
+    g.slab(x0,x1,y0,y1,o.t,o.t);
+    if(o.tab){g.poly(at(rect(0,0,o.w-1.4,o.h-1.4),z),true,true);g.dot([0,y1-.35,z]);g.dot([0,y0+.35,z]);
+      g.feat([0,0,z],'edge-to-edge display').feat([0,y1-.35,z],'front camera').feat([x1,y1-5,0],'volume rocker').feat([x0,y0+3,0],'charge port');}
+    else{g.ring([0,0,z],1.1,'xy',14);g.seg([x0+2,y1-.6,z],[x1-2,y1-.6,z]);
+      [[x0+1.5,y0+1.5],[x1-1.5,y0+1.5]].forEach(([x,y])=>g.dot([x,y,-z]));
+      g.poly([[x1,y1-4,-.4],[x1,y1-4,.4],[x1,y1-5.2,.4],[x1,y1-5.2,-.4]],true);
+      g.feat([0,0,z],'logo on lid').feat([0,y1-.6,z],'rear hinge line').feat([x0+1.5,y0+1.5,-z],'rubber feet').feat([x1,y1-4.6,0],'side ports').feat([x1,0,0],'aluminium unibody');}
+    return g;
+  }
+  function watch(o){
+    const g=geo();
+    if(o.round){const a=g.ring([0,0,.45],2,'xy',16),b=g.ring([0,0,-.45],2,'xy',16);a.forEach((p,j)=>g.seg(p,b[j]));g.ring([0,0,.46],1.6,'xy',16,null,true);g.seg([0,0,.46],[0,1.2,.46],true);g.seg([0,0,.46],[.8,0,.46],true);}
+    else{g.box(0,0,0,o.w,o.h,o.t);g.poly(at(rect(0,0,o.w-.6,o.h-.6),o.t/2+.01),true,true);}
+    const hw=o.round?2:o.h/2,sw=o.round?1:o.w/2*.85;
+    g.flat([[-sw,hw],[sw,hw],[sw+.1,hw+5],[-sw-.1,hw+5]],.25);g.flat([[-sw,-hw],[sw,-hw],[sw+.1,-hw-6],[-sw-.1,-hw-6]],.25);
+    const cx=o.round?2.25:o.w/2+.25;g.box(cx,.5,0,.5,.7,.5);
+    g.feat([cx,.5,0],o.round?'winding crown':'digital crown').feat([0,hw+3,0],'upper strap').feat([0,-hw-4,0],'lower strap with holes');
+    g.feat([0,0,.5],o.round?'round dial + hands':'display face');
+    return g;
   }
 
-  // ---------------- BOTTLE ----------------
-  const BOTTLE=(()=>{
-    const PROFILE=[[0,4.5],[0.6,4.6],[19,4.6],[21,4.25],[22.6,3.35],[24,2.95],[24,3.55],[27,3.55]];
-    const H=27,DIA=9.2,N=16;
-    function three(canvas){
-      const scene=new THREE.Scene();const cam=new THREE.PerspectiveCamera(40,1,0.1,100);
-      const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
-      function size(){const r=canvas.getBoundingClientRect();renderer.setSize(r.width,r.height,false);
-        cam.aspect=r.width/r.height;cam.updateProjectionMatrix();}
-      const group=new THREE.Group();scene.add(group);
-      const dotColor=CSSVAR('--wdot')||'#c9a227',lineColor=CSSVAR('--wl')||'#1f7a45';
-      const rings=PROFILE.map(([y,r])=>{const pts=[];for(let i=0;i<N;i++){const a=(i/N)*Math.PI*2;
-        pts.push(new THREE.Vector3(Math.cos(a)*r*0.1,y*0.1,Math.sin(a)*r*0.1));}return pts;});
-      const allPts=rings.flat();const topC=new THREE.Vector3(0,H*0.1,0),botC=new THREE.Vector3(0,0,0);
-      allPts.push(topC,botC);
-      group.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(allPts),
-        new THREE.PointsMaterial({color:dotColor,size:0.045})));
-      const segPts=[];rings.forEach(ring=>{for(let i=0;i<N;i++)segPts.push(ring[i],ring[(i+1)%N]);});
-      for(let j=0;j<N;j++)for(let k=0;k<rings.length-1;k++)segPts.push(rings[k][j],rings[k+1][j]);
-      const lastRing=rings[rings.length-1],firstRing=rings[0];
-      for(let i=0;i<N;i+=2){segPts.push(lastRing[i],topC);segPts.push(firstRing[i],botC);}
-      group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(segPts),
-        new THREE.LineBasicMaterial({color:lineColor,transparent:true,opacity:.85})));
-      group.position.y=-H*0.05;cam.position.set(0,1.6,5.2);cam.lookAt(0,0.6,0);
-      return mountOrbit(canvas,renderer,scene,cam,group,size);
-    }
-    function frontView(){
-      const svg=svgEl('svg',{viewBox:'0 0 200 220'});const scale=6,baseY=190,cx=100;
-      const pts=PROFILE.map(([y,r])=>[cx-r*scale,baseY-y*scale,cx+r*scale,baseY-y*scale]);
-      let d=`M ${pts[0][0]} ${pts[0][1]}`;pts.forEach(p=>d+=` L ${p[0]} ${p[1]}`);
-      d+=` L ${pts[pts.length-1][2]} ${pts[pts.length-1][3]}`;
-      for(let i=pts.length-1;i>=0;i--)d+=` L ${pts[i][2]} ${pts[i][3]}`;d+=' Z';
-      svg.appendChild(svgEl('path',{d,class:'wf-wire'}));
-      pts.forEach(p=>{svg.appendChild(svgEl('circle',{cx:p[0],cy:p[1],r:1.6,class:'wf-dot'}));
-        svg.appendChild(svgEl('circle',{cx:p[2],cy:p[3],r:1.6,class:'wf-dot'}));});
-      dimLineV(svg,168,baseY,baseY-H*scale,H.toFixed(1)+' cm');
-      dimLineH(svg,baseY+18,cx-4.5*scale,cx+4.5*scale,DIA.toFixed(1)+' cm');
-      return svg;
-    }
-    function topView(){
-      const svg=svgEl('svg',{viewBox:'0 0 200 200'});const cx=100,cy=100,r=DIA/2*11;
-      svg.appendChild(svgEl('circle',{cx,cy,r,class:'wf-wire'}));
-      for(let i=0;i<N;i++){const a=(i/N)*Math.PI*2;
-        svg.appendChild(svgEl('circle',{cx:cx+Math.cos(a)*r,cy:cy+Math.sin(a)*r,r:1.6,class:'wf-dot'}));}
-      dimLineH(svg,cy,cx-r,cx+r,DIA.toFixed(1)+' cm ⌀');
-      svg.appendChild(svgEl('circle',{cx,cy,r:1.8,class:'wf-dot'}));
-      return svg;
-    }
-    function sideView(){
-      const svg=svgEl('svg',{viewBox:'0 0 200 220'});const front=frontView();
-      Array.from(front.children).forEach(c=>svg.appendChild(c.cloneNode(true)));
-      const t=svgEl('text',{x:14,y:14,class:'wf-dim'});t.textContent='depth = diameter';svg.appendChild(t);
-      return svg;
-    }
-    function ortho(container){
-      viewBlock(container,[['FRONT — height × width',frontView()],['SIDE — height × depth (cylindrical)',sideView()],['TOP — diameter',topView()]]);
-    }
-    function id(svg){
-      const cx=150,scale=6.4,baseY=260;
-      const pts=PROFILE.map(([y,r])=>[cx-r*scale,baseY-y*scale,cx+r*scale,baseY-y*scale]);
-      let d=`M ${pts[0][0]} ${pts[0][1]}`;pts.forEach(p=>d+=` L ${p[0]} ${p[1]}`);
-      d+=` L ${pts[pts.length-1][2]} ${pts[pts.length-1][3]}`;
-      for(let i=pts.length-1;i>=0;i--)d+=` L ${pts[i][2]} ${pts[i][3]}`;d+=' Z';
-      svg.appendChild(svgEl('path',{d,class:'wf-wire'}));
-      pts.forEach(p=>{svg.appendChild(svgEl('circle',{cx:p[0],cy:p[1],r:1.6,class:'wf-dot'}));
-        svg.appendChild(svgEl('circle',{cx:p[2],cy:p[3],r:1.6,class:'wf-dot'}));});
-      callout(svg,cx+3.55*scale,baseY-25.5*scale,340,40,400,40,'screw-thread cap, wider than neck','end');
-      callout(svg,cx+3.35*scale,baseY-23*scale,336,85,400,85,'wide-mouth neck','end');
-      callout(svg,cx+4.6*scale,baseY-10*scale,336,150,400,150,'straight double-wall body','end');
-      callout(svg,cx-4.5*scale,baseY-2*scale,60,240,20,240,'flat recessed base','start');
-      callout(svg,cx,baseY-27*scale-4,150,20,150,8,'flat cap top (no spout)','middle');
-    }
-    return {label:'Hydro Flask',title:'Insulated Bottle',
-      l1sub:"Drag to rotate. Built from the object's revolved profile — vertices only, no fill.",
-      verdict:'Insulated stainless-steel water bottle — wide-mouth, screw-cap style (Hydro Flask–type)',
-      matchbasis:'MATCH BASIS: straight cylindrical body · tapered shoulder to a wide neck · deep screw-thread cap wider than the neck · flat recessed base · height ≈ 2.9× diameter',
-      three,ortho,id};
-  })();
+  /* ── model library ── */
+  const REG={};
+  function add(type,name,verdict,build){(REG[type]=REG[type]||[]).push({type,name,verdict,build});}
+  const FLASK=[[0,4.5],[.6,4.6],[19,4.6],[21,4.25],[22.6,3.35],[24,2.95],[24,3.55],[27,3.55]];
+  add('Wallet','Bifold wallet','Bifold leather wallet — hand-stitched, with an embossed brand crest',()=>wallet({w:11,h:8.5,t0:.9,t1:1.9,folds:[.18],stitch:1,emblem:1}));
+  add('Wallet','Trifold wallet','Trifold wallet — two fold lines, thick stacked card layers',()=>wallet({w:10.5,h:9,t0:1.4,t1:2.6,folds:[.33,.66],stitch:1,foldLabel:'two fold lines'}));
+  add('Wallet','Long zip-around wallet','Long continental zip-around wallet with wrist strap',()=>wallet({w:19.5,h:10,t0:2.2,zip:1,strap:1}));
+  add('Wallet','Slim card holder','Slim minimalist card holder with stacked slots',()=>wallet({w:10,h:6.8,t0:.5,slots:[.3,.5,.7]}));
+  add('Wallet','Money-clip wallet','Compact money-clip wallet with metal clip band',()=>wallet({w:8,h:6.4,t0:.6,t1:.9,folds:[.5],clip:1,foldLabel:'centre fold'}));
+  add('Wallet','Coin pouch','Zip coin pouch with snap button',()=>wallet({w:9.5,h:7.2,t0:2.6,zip:1,snap:1}));
+  add('Wallet','Passport wallet','Passport-size travel wallet with elastic closure',()=>wallet({w:14.2,h:10,t0:.9,t1:2,folds:[.5],band:1,stitch:1,emblem:1,foldLabel:'spine / fold line'}));
+  add('Bottle','Insulated flask','Insulated stainless-steel wide-mouth bottle (Hydro Flask–type)',()=>bottle(FLASK,[[[3.55,25.5,0],'screw-thread cap'],[[3.35,23,0],'wide-mouth neck'],[[4.6,10,0],'straight double wall'],[[-4.5,.8,0],'flat recessed base'],[[0,27,0],'flat cap top']]));
+  add('Bottle','Sports bottle','Plastic sports bottle with pull-up nozzle cap',()=>bottle([[0,3.3],[.6,3.6],[17,3.6],[19,2.9],[20,2.7],[20,3],[22.5,3],[22.5,1.3],[24.8,1.1]],[[[1.2,24.5,0],'pull-up nozzle'],[[3,21,0],'ribbed screw cap'],[[3.6,8,0],'grip body'],[[-3.5,.8,0],'flat base']]));
+  add('Bottle','Glass bottle','Glass water bottle with narrow neck and metal cap',()=>bottle([[0,3.3],[.5,3.5],[15,3.5],[18,1.9],[21,1.5],[21.4,1.8],[22.4,1.8]],[[[3.5,8,0],'straight glass body'],[[1.6,20,0],'narrow neck'],[[1.8,22,0],'metal cap'],[[-3.4,.5,0],'thick glass base']]));
+  add('Bottle','Handled tumbler','Tapered insulated tumbler with side handle and sip lid',()=>bottle([[0,3.2],[.6,3.7],[15.5,5],[16.5,5.1],[17.4,5.1],[17.4,4.6]],[[[5,15.5,0],'tapered body'],[[-5,17,0],'sip lid']],g=>{g.arc([4.2,9,0],3.2,-1.15,1.15,'xy',10);g.feat([7.4,9,0],'side handle');}));
+  add('Guitar','Single-cut electric','Solid-body electric guitar, single cutaway — Les Paul Junior style',()=>guitar({out:OUT_LP,len:97,bs:52,nt:2.2,bt:4.4,pu:[[74,3.2]],puH:7,br:88,brw:3,fs:[[6,40,'pointed cutaway horn'],[-2.6,52,'set neck-to-body join'],[3.3,4,'3-per-side tuners'],[-2,77,'P90-style pickup'],[0,88,'wraparound bridge']]}));
+  add('Guitar','Double-cut electric','Double-cutaway solid-body electric guitar, Stratocaster style',()=>guitar({out:OUT_ST,len:97,bs:50,nt:2.2,bt:4.5,pu:[[60,3.6],[69,3.6],[78,3.6]],puH:3.6,br:88,brw:4,one:1,fs:[[7.4,48,'double cutaway horn'],[0,64,'three single-coils'],[0,88,'tremolo bridge'],[-4.4,4,'6-in-line tuners']]}));
+  add('Guitar','Acoustic dreadnought','Steel-string acoustic guitar, dreadnought body',()=>guitar({out:OUT_AC,len:101,bs:48,nt:2.4,bt:10,puH:0,br:90,brw:8,hole:70,fs:[[0,70,'round sound hole'],[12.5,66,'hourglass body'],[0,90,'bridge + saddle'],[-2.4,30,'slim neck'],[3,8,'slotted headstock']]}));
+  add('Phone','Smartphone','Candy-bar smartphone with triple rear camera',()=>phone({w:7.1,h:14.8,t:.8,lens:3,btn:1}));
+  add('Phone','Large smartphone','Large-screen smartphone with dual rear camera',()=>phone({w:7.8,h:16.2,t:.85,lens:2,btn:1}));
+  add('Phone','Flip phone','Clamshell flip phone, shown closed',()=>phone({w:7.2,h:8.6,t:1.6,hinge:1,lens:1}));
+  add('Phone','Rugged phone','Rugged shock-proof phone with reinforced corners',()=>phone({w:8,h:16,t:1.4,lens:2,btn:1,bump:1}));
+  add('ID Card','Student ID','Student ID card with photo window and lanyard slot',()=>card({chip:1,photo:1,slot:1}));
+  add('ID Card','Credit card','Bank card with EMV chip and magnetic stripe',()=>card({chip:1,stripe:1,digits:1}));
+  add('ID Card','ID in hard holder','ID card inside a rigid badge holder with clip loop',()=>card({w:9.2,h:6.2,t:.45,photo:1,chip:1,loop:1}));
+  add('Bag','Backpack','Zip backpack with front pocket and padded straps',()=>bag({k:'pack'}));
+  add('Bag','Tote bag','Tapered canvas tote with twin handles',()=>bag({k:'tote'}));
+  add('Bag','Sling bag','Compact crossbody sling bag with flap',()=>bag({k:'sling'}));
+  add('Bag','Duffel bag','Barrel duffel bag with twin top handles',()=>bag({k:'duffel'}));
+  add('Umbrella','Hook-handle umbrella','Full-size folded umbrella with J-hook handle',()=>umbrella({prof:[[0,.2],[3,1.4],[10,2.8],[46,3],[62,2],[66,.9],[84,.9]],hook:1,fs:[[[3,46,0],'folded canopy'],[[.2,0,0],'metal tip'],[[.9,75,0],'steel shaft'],[[6.4,86,0],'J-hook handle']]}));
+  add('Umbrella','Compact umbrella','Telescopic compact umbrella with wrist strap loop',()=>umbrella({prof:[[0,.3],[2,1.6],[10,3.2],[23,3.3],[26,2.1],[28,1.5],[30,1.5]],loop:1,fs:[[[3.3,16,0],'folded canopy'],[[1.5,29,0],'push-button grip'],[[1.5,31.6,0],'wrist strap loop'],[[.3,0,0],'metal tip']]}));
+  add('Umbrella','Stick umbrella','Long stick umbrella with straight grip handle',()=>umbrella({prof:[[0,.2],[3,1.4],[10,2.8],[46,3],[62,2],[66,.9],[76,.9],[76,1.5],[86,1.5],[86,.8]],fs:[[[3,46,0],'folded canopy'],[[.2,0,0],'metal tip'],[[1.5,81,0],'straight grip handle'],[[.9,70,0],'steel shaft']]}));
+  add('Keys','Key ring','Split ring with two brass keys',()=>keys({k:'ring'}));
+  add('Keys','Car key fob','Remote key fob with flip-out blade',()=>keys({k:'fob'}));
+  add('Keys','Tagged key','Single key on a ring with name tag',()=>keys({k:'tag'}));
+  add('Charger','Laptop charger','Laptop power adapter with DC cable and barrel plug',()=>charger({k:'brick'}));
+  add('Charger','Phone charger','Compact USB wall charger with folding prongs',()=>charger({k:'cube'}));
+  add('Charger','Power bank','Slim power bank with LED level indicator',()=>charger({k:'bank'}));
+  add('Glasses','Round glasses','Round wire-frame eyeglasses',()=>glasses({shape:'round'}));
+  add('Glasses','Rectangular glasses','Rectangular full-rim eyeglasses',()=>glasses({shape:'rect'}));
+  add('Glasses','Aviator sunglasses','Teardrop aviator sunglasses',()=>glasses({shape:'avi'}));
+  add('Headphones','Over-ear headphones','Over-ear headphones with padded headband',()=>headphones({r:8.4,rh:9.5,cr:4.4,cd:2}));
+  add('Headphones','On-ear headphones','Compact on-ear headphones',()=>headphones({r:7,rh:8,cr:3.2,cd:1.4}));
+  add('Headphones','Earbud case','True-wireless earbud charging case',()=>earcase());
+  add('Laptop / Tablet','13-inch laptop','13-inch laptop, lid closed',()=>laptop({w:30.4,h:21.2,t:1.6}));
+  add('Laptop / Tablet','15-inch laptop','15-inch laptop, lid closed',()=>laptop({w:35.8,h:24.6,t:2}));
+  add('Laptop / Tablet','Tablet','10-inch tablet with edge-to-edge display',()=>laptop({w:17.8,h:24.7,t:.75,tab:1}));
+  add('Watch','Round analog watch','Round analog wristwatch with leather strap',()=>watch({round:1}));
+  add('Watch','Rectangular watch','Rectangular digital wristwatch',()=>watch({w:3.4,h:4.2,t:.9}));
+  add('Watch','Smartwatch','Smartwatch with digital crown and strap',()=>watch({w:3.8,h:4.5,t:1.05}));
 
-  // ---------------- WALLET ----------------
-  const WALLET=(()=>{
-    const W=11,HGT=8.5,Z_FOLD=0.9,Z_OPEN=1.9,FOLD_X=-W/2+W*0.18;
-    function wedgeCorners(){
-      const zAt=x=>{const t=(x+W/2)/W;return Z_FOLD+(Z_OPEN-Z_FOLD)*t;};
-      const corners=[];
-      [-W/2,W/2].forEach(x=>{const z=zAt(x)/2;corners.push([x,-HGT/2,-z],[x,-HGT/2,z],[x,HGT/2,z],[x,HGT/2,-z]);});
-      return corners;
-    }
-    function three(canvas){
-      const scene=new THREE.Scene();const cam=new THREE.PerspectiveCamera(38,1,0.1,100);
-      const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
-      function size(){const r=canvas.getBoundingClientRect();renderer.setSize(r.width,r.height,false);
-        cam.aspect=r.width/r.height;cam.updateProjectionMatrix();}
-      const group=new THREE.Group();scene.add(group);
-      const dotColor=CSSVAR('--wdot')||'#c9a227',lineColor=CSSVAR('--wl')||'#1f7a45',amber=CSSVAR('--wamb')||'#9a6b00';
-      const s=0.15;
-      const C=wedgeCorners().map(([x,y,z])=>new THREE.Vector3(x*s,y*s,z*s));
-      const [l0,l1,l2,l3,r0,r1,r2,r3]=C;
-      const edges=[[l0,l1],[l1,l2],[l2,l3],[l3,l0],[r0,r1],[r1,r2],[r2,r3],[r3,r0],[l0,r0],[l1,r1],[l2,r2],[l3,r3]];
-      const zFoldAtCrease=(Z_FOLD+(Z_OPEN-Z_FOLD)*((FOLD_X+W/2)/W))/2;
-      const cf1=new THREE.Vector3(FOLD_X*s,-HGT/2*s,zFoldAtCrease*s),cf2=new THREE.Vector3(FOLD_X*s,HGT/2*s,zFoldAtCrease*s);
-      const cb1=new THREE.Vector3(FOLD_X*s,-HGT/2*s,-zFoldAtCrease*s),cb2=new THREE.Vector3(FOLD_X*s,HGT/2*s,-zFoldAtCrease*s);
-      edges.push([cf1,cf2],[cb1,cb2]);
-      const inset=0.55;
-      const zFrontAt=x=>(Z_FOLD+(Z_OPEN-Z_FOLD)*((x+W/2)/W))/2*s+0.003;
-      const sx0=(FOLD_X+0.3)*s,sx1=(W/2-inset)*s,sy0=(-HGT/2+inset)*s,sy1=(HGT/2-inset)*s;
-      const stitchPts=[];
-      function stitchLine(x0,y0,x1,y1,n){for(let i=0;i<=n;i++){const t=i/n,x=x0+(x1-x0)*t,y=y0+(y1-y0)*t;
-        stitchPts.push(new THREE.Vector3(x,y,zFrontAt(x/s)));}}
-      stitchLine(sx0,sy0,sx1,sy0,8);stitchLine(sx1,sy0,sx1,sy1,5);
-      stitchLine(sx1,sy1,sx0,sy1,8);stitchLine(sx0,sy1,sx0,sy0,5);
-      const emblem=[];const ex=(FOLD_X+(W/2-inset))/2*s,ey=-0.02*s;
-      for(let i=-3;i<=3;i++)emblem.push(new THREE.Vector3(ex+i*0.09*s,ey+Math.abs(i)*0.05*s,zFrontAt(ex/s)+0.01*s));
-      for(let i=-2;i<=2;i++)emblem.push(new THREE.Vector3(ex+i*0.11*s,ey-0.32*s,zFrontAt(ex/s)+0.01*s));
-      const allPts=[...C,cf1,cf2,cb1,cb2,...stitchPts,...emblem];
-      group.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(allPts),
-        new THREE.PointsMaterial({color:dotColor,size:0.045})));
-      const segPts=[];edges.forEach(([a,b])=>segPts.push(a,b));
-      group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(segPts),
-        new THREE.LineBasicMaterial({color:lineColor,transparent:true,opacity:.9})));
-      const stitchSegPts=[];for(let i=0;i<stitchPts.length-1;i++)stitchSegPts.push(stitchPts[i],stitchPts[i+1]);
-      const stitchGeo=new THREE.BufferGeometry().setFromPoints(stitchSegPts);
-      const stitchMesh=new THREE.Line(stitchGeo,new THREE.LineDashedMaterial({color:amber,dashSize:0.02,gapSize:0.015,transparent:true,opacity:.9}));
-      stitchMesh.computeLineDistances();group.add(stitchMesh);
-      cam.position.set(1.4,1.3,3.4);cam.lookAt(0,0,0);
-      return mountOrbit(canvas,renderer,scene,cam,group,size,-0.18);
-    }
-    function frontView(){
-      const svg=svgEl('svg',{viewBox:'0 0 200 170'});const scale=10,cx=100,cy=80;
-      const x0=cx-W/2*scale,x1=cx+W/2*scale,y0=cy-HGT/2*scale,y1=cy+HGT/2*scale;
-      svg.appendChild(svgEl('rect',{x:x0,y:y0,width:x1-x0,height:y1-y0,class:'wf-wire'}));
-      [[x0,y0],[x1,y0],[x1,y1],[x0,y1]].forEach(([x,y])=>svg.appendChild(svgEl('circle',{cx:x,cy:y,r:1.8,class:'wf-dot'})));
-      const foldX=cx+FOLD_X*scale;
-      svg.appendChild(svgEl('line',{x1:foldX,y1:y0,x2:foldX,y2:y1,class:'wf-wire'}));
-      svg.appendChild(svgEl('circle',{cx:foldX,cy:y0,r:1.6,class:'wf-dot'}));
-      svg.appendChild(svgEl('circle',{cx:foldX,cy:y1,r:1.6,class:'wf-dot'}));
-      dimLineV(svg,x1+14,y1,y0,HGT.toFixed(1)+' cm');
-      dimLineH(svg,y1+16,x0,x1,W.toFixed(1)+' cm');
-      return svg;
-    }
-    function sideView(){
-      const svg=svgEl('svg',{viewBox:'0 0 200 170'});const scale=10,cx=60,cy=80;
-      const y0=cy-HGT/2*scale,y1=cy+HGT/2*scale;
-      const xFoldEdge=cx,xOpenEdge=cx+W*scale*0.55;
-      const zF=Z_FOLD*scale/2,zO=Z_OPEN*scale/2;
-      const d=`M ${xFoldEdge} ${y0-zF} L ${xOpenEdge} ${y0-zO} L ${xOpenEdge} ${y1-zO} L ${xFoldEdge} ${y1-zF} Z`;
-      svg.appendChild(svgEl('path',{d,class:'wf-wire'}));
-      [[xFoldEdge,y0-zF],[xOpenEdge,y0-zO],[xOpenEdge,y1-zO],[xFoldEdge,y1-zF]].forEach(([x,y])=>
-        svg.appendChild(svgEl('circle',{cx:x,cy:y,r:1.8,class:'wf-dot'})));
-      dimLineV(svg,xFoldEdge-16,y0-zF,y0-zF+(Z_FOLD*scale),Z_FOLD.toFixed(1)+' cm');
-      dimLineV(svg,xOpenEdge+16,y0-zO,y0-zO+(Z_OPEN*scale),Z_OPEN.toFixed(1)+' cm');
-      const t=svgEl('text',{x:cx+10,y:y1+26,class:'wf-dim'});t.textContent='fold →  open edge';svg.appendChild(t);
-      return svg;
-    }
-    function topView(){
-      const svg=svgEl('svg',{viewBox:'0 0 200 100'});const scale=10,cx=100,cy=50;
-      const x0=cx-W/2*scale,x1=cx+W/2*scale,zF=Z_FOLD*scale/2,zO=Z_OPEN*scale/2;
-      const d=`M ${x0} ${cy-zF} L ${x1} ${cy-zO} L ${x1} ${cy+zO} L ${x0} ${cy+zF} Z`;
-      svg.appendChild(svgEl('path',{d,class:'wf-wire'}));
-      [[x0,cy-zF],[x1,cy-zO],[x1,cy+zO],[x0,cy+zF]].forEach(([x,y])=>
-        svg.appendChild(svgEl('circle',{cx:x,cy:y,r:1.8,class:'wf-dot'})));
-      dimLineH(svg,cy+zO+16,x0,x1,W.toFixed(1)+' cm');
-      return svg;
-    }
-    function ortho(container){
-      viewBlock(container,[['FRONT — width × height',frontView()],['SIDE — thickness taper',sideView()],['TOP — width × thickness',topView()]]);
-    }
-    function id(svg){
-      const scale=16,cx=180,cy=150;
-      const x0=cx-W/2*scale,x1=cx+W/2*scale,y0=cy-HGT/2*scale,y1=cy+HGT/2*scale;
-      svg.appendChild(svgEl('rect',{x:x0,y:y0,width:x1-x0,height:y1-y0,class:'wf-wire'}));
-      [[x0,y0],[x1,y0],[x1,y1],[x0,y1]].forEach(([x,y])=>svg.appendChild(svgEl('circle',{cx:x,cy:y,r:1.8,class:'wf-dot'})));
-      const foldX=cx+FOLD_X*scale;
-      svg.appendChild(svgEl('line',{x1:foldX,y1:y0,x2:foldX,y2:y1,class:'wf-wire'}));
-      const inset=10;
-      svg.appendChild(svgEl('rect',{x:foldX+6,y:y0+inset,width:(x1-inset)-(foldX+6),height:(y1-y0)-2*inset,class:'wf-wire','stroke-dasharray':'1 3'}));
-      const emx=(foldX+x1)/2,emy=cy;
-      for(let i=-3;i<=3;i++)svg.appendChild(svgEl('circle',{cx:emx+i*5,cy:emy-Math.abs(i)*3,r:1.3,class:'wf-dot'}));
-      callout(svg,foldX,y0+20,70,40,20,40,'hinge / fold line','start');
-      callout(svg,x1,y0+10,380,30,400,30,'thicker open edge (card layers)','end');
-      callout(svg,foldX+16,y1-14,90,260,20,260,'contrast top-stitch, offset from fold','start');
-      callout(svg,emx,emy-14,emx+50,90,emx+90,90,'embossed crest + wordmark','start');
-    }
-    return {label:'Wallet',title:'Bifold Wallet',
-      l1sub:'Drag to rotate. Built as a hinged wedge — thin at the fold, thicker at the open edge.',
-      verdict:'Bifold leather wallet — hand-stitched, with an embossed brand medallion',
-      matchbasis:'MATCH BASIS: rectangular folded profile, roughly 11 × 8.5 cm · single hinge/fold line off-center · wedge thickness — thin at fold, thicker at open edge from stacked card layers · contrast top-stitching around the panel edge · embossed crest + wordmark on the front face',
-      three,ortho,id};
-  })();
-
-  // ---------------- GUITAR ----------------
-  const GUITAR=(()=>{
-    // closed outline (cm), y=0 headstock tip .. y=97 body bottom, x = offset from centerline
-    const OUT=[[-3.3,0],[-3.3,9],[-2.1,10],[-2.3,32],[-2.6,52],[-7.0,58],[-9.8,68],[-9.0,82],[-5.0,94],
-      [0,97],[5.0,94],[9.0,82],[9.8,68],[7.5,60],[8.0,48],[6.0,40],[3.0,46],[2.6,44],[2.3,32],[2.1,10],[3.3,9],[3.3,0]];
-    const LEN=97,BODYW=19.6;
-    function thickAt(y){return y<10?1.6:y<52?(1.6+(2.2-1.6)*(y-10)/42):4.4;}
-    function three(canvas){
-      const scene=new THREE.Scene();const cam=new THREE.PerspectiveCamera(35,1,0.1,100);
-      const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
-      function size(){const r=canvas.getBoundingClientRect();renderer.setSize(r.width,r.height,false);
-        cam.aspect=r.width/r.height;cam.updateProjectionMatrix();}
-      const group=new THREE.Group();scene.add(group);
-      const dotColor=CSSVAR('--wdot')||'#c9a227',lineColor=CSSVAR('--wl')||'#1f7a45',amber=CSSVAR('--wamb')||'#9a6b00';
-      const s=0.045;
-      const front=OUT.map(([x,y])=>new THREE.Vector3(x*s,(LEN-y)*s,thickAt(y)/2*s));
-      const back=OUT.map(([x,y])=>new THREE.Vector3(x*s,(LEN-y)*s,-thickAt(y)/2*s));
-      const allPts=[...front,...back];
-      const segPts=[];
-      for(let i=0;i<OUT.length;i++){const j=(i+1)%OUT.length;segPts.push(front[i],front[j]);segPts.push(back[i],back[j]);}
-      for(let i=0;i<OUT.length;i++)segPts.push(front[i],back[i]);
-      // pickup rectangle (P90) on front face
-      const pu=[[-3.2,74],[3.2,74],[3.2,81],[-3.2,81]].map(([x,y])=>{
-        const t=thickAt(y)/2*s+0.01*s;return new THREE.Vector3(x*s,(LEN-y)*s,t);});
-      for(let i=0;i<4;i++){segPts.push(pu[i],pu[(i+1)%4]);allPts.push(pu[i]);}
-      // bridge line + control knob dots
-      const bridgeY=88,bt=thickAt(bridgeY)/2*s+0.01*s;
-      const br1=new THREE.Vector3(-3*s,(LEN-bridgeY)*s,bt),br2=new THREE.Vector3(3*s,(LEN-bridgeY)*s,bt);
-      segPts.push(br1,br2);allPts.push(br1,br2);
-      const knobs=[[6,90],[6,94]].map(([x,y])=>{const t=thickAt(y)/2*s+0.01*s;return new THREE.Vector3(x*s,(LEN-y)*s,t);});
-      allPts.push(...knobs);
-      // strings: nut(y=10) to bridge(y=88)
-      const stringXs=[-1.6,-1.0,-0.35,0.35,1.0,1.6];
-      stringXs.forEach(x=>{
-        const t1=thickAt(10)/2*s+0.008*s,t2=thickAt(bridgeY)/2*s+0.008*s;
-        const a=new THREE.Vector3(x*s,(LEN-10)*s,t1),b=new THREE.Vector3(x*s,(LEN-bridgeY)*s,t2);
-        segPts.push(a,b);
-      });
-      // tuner dots at headstock
-      const tuners=[[-4.4,2],[-4.4,4.5],[-4.4,7],[4.4,2],[4.4,4.5],[4.4,7]].map(([x,y])=>new THREE.Vector3(x*s,(LEN-y)*s,0.5*s));
-      allPts.push(...tuners);
-      group.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(allPts),new THREE.PointsMaterial({color:dotColor,size:0.05})));
-      group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(segPts),new THREE.LineBasicMaterial({color:lineColor,transparent:true,opacity:.85})));
-      const stringGeo=new THREE.BufferGeometry().setFromPoints(stringXs.flatMap(x=>{
-        const t1=thickAt(10)/2*s+0.008*s,t2=thickAt(bridgeY)/2*s+0.008*s;
-        return [new THREE.Vector3(x*s,(LEN-10)*s,t1),new THREE.Vector3(x*s,(LEN-bridgeY)*s,t2)];}));
-      group.add(new THREE.LineSegments(stringGeo,new THREE.LineBasicMaterial({color:amber,transparent:true,opacity:.7})));
-      group.position.y=-LEN*s*0.5*0.9;cam.position.set(0.3,0,6.2);cam.lookAt(0,-0.3,0);
-      return mountOrbit(canvas,renderer,scene,cam,group,size,-0.05);
-    }
-    function outlinePath(scale,cx,cyTop){
-      let d=`M ${cx+OUT[0][0]*scale} ${cyTop+OUT[0][1]*scale}`;
-      OUT.forEach(([x,y])=>d+=` L ${cx+x*scale} ${cyTop+y*scale}`);d+=' Z';return d;
-    }
-    function frontView(){
-      const svg=svgEl('svg',{viewBox:'0 0 200 260'});const scale=1.9,cx=100,cyTop=8;
-      svg.appendChild(svgEl('path',{d:outlinePath(scale,cx,cyTop),class:'wf-wire'}));
-      OUT.forEach(([x,y])=>svg.appendChild(svgEl('circle',{cx:cx+x*scale,cy:cyTop+y*scale,r:1.4,class:'wf-dot'})));
-      dimLineV(svg,178,cyTop,cyTop+LEN*scale,LEN.toFixed(0)+' cm');
-      dimLineH(svg,cyTop+66*scale,cx-BODYW/2*scale,cx+BODYW/2*scale,BODYW.toFixed(0)+' cm');
-      return svg;
-    }
-    function sideView(){
-      const svg=svgEl('svg',{viewBox:'0 0 200 260'});const scale=1.9,cx=140,cyTop=8;
-      const ys=[0,10,52,LEN];const pts=ys.map(y=>[cx+thickAt(Math.min(y,LEN-0.1))*scale,cyTop+y*scale]);
-      let d=`M ${cx} ${cyTop}`;pts.forEach(p=>d+=` L ${p[0]} ${p[1]}`);d+=` L ${cx} ${cyTop+LEN*scale} Z`;
-      svg.appendChild(svgEl('path',{d,class:'wf-wire'}));
-      pts.forEach(p=>svg.appendChild(svgEl('circle',{cx:p[0],cy:p[1],r:1.6,class:'wf-dot'})));
-      dimLineH(svg,cyTop-4,cx,cx+1.6*scale,'1.6');
-      dimLineH(svg,cyTop+52*scale+10,cx,cx+2.2*scale,'2.2');
-      dimLineH(svg,cyTop+LEN*scale+10,cx,cx+4.4*scale,'4.4 cm');
-      return svg;
-    }
-    function topView(){
-      const svg=svgEl('svg',{viewBox:'0 0 200 100'});const scale=6,cx=100,cy=50;
-      const w=BODYW/2*scale,t=4.4/2*scale;
-      svg.appendChild(svgEl('rect',{x:cx-w,y:cy-t,width:w*2,height:t*2,class:'wf-wire'}));
-      [[cx-w,cy-t],[cx+w,cy-t],[cx+w,cy+t],[cx-w,cy+t]].forEach(([x,y])=>svg.appendChild(svgEl('circle',{cx:x,cy:y,r:1.8,class:'wf-dot'})));
-      dimLineH(svg,cy+t+16,cx-w,cx+w,BODYW.toFixed(0)+' cm');
-      dimLineV(svg,cx+w+16,cy+t,cy-t,'4.4 cm');
-      return svg;
-    }
-    function ortho(container){
-      viewBlock(container,[['FRONT — length × body width',frontView()],['SIDE — thickness by section',sideView()],['TOP — body width × thickness',topView()]]);
-    }
-    function id(svg){
-      const scale=2.6,cx=190,cyTop=6;
-      svg.appendChild(svgEl('path',{d:outlinePath(scale,cx,cyTop),class:'wf-wire'}));
-      OUT.forEach(([x,y])=>svg.appendChild(svgEl('circle',{cx:cx+x*scale,cy:cyTop+y*scale,r:1.4,class:'wf-dot'})));
-      callout(svg,cx+6*scale,cyTop+40*scale,60,50,15,50,'pointed cutaway horn','start');
-      callout(svg,cx-2.6*scale,cyTop+52*scale,60,110,15,110,'set neck-to-body join','start');
-      callout(svg,cx+3.3*scale,cyTop+4*scale,340,20,405,20,'3-per-side tuners','end');
-      callout(svg,cx-2*scale,cyTop+77*scale,60,190,15,190,'single P90-style pickup','start');
-      callout(svg,cx,cyTop+88*scale,340,230,405,230,'wraparound bridge/tailpiece','end');
-    }
-    return {label:'Guitar',title:'Electric Guitar',
-      l1sub:'Drag to rotate. Built by extruding the body/neck silhouette to a stepped thickness.',
-      verdict:'Solid-body electric guitar, single-cutaway — Gibson Les Paul Junior style',
-      matchbasis:'MATCH BASIS: single pointed cutaway horn at the neck/body join · slab solid body, no bevels · one P90-style single-coil pickup near the bridge · wraparound combined bridge/tailpiece · open-book 3-per-side headstock',
-      three,ortho,id};
-  })();
+  /* ── renderers shared by every model ── */
+  function threeFn(g){return canvas=>{
+    const B=bb(g),k=3.6/Math.max(B.s[0],B.s[1],B.s[2],.05);
+    const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(38,1,.1,100),renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+    function size(){const r=canvas.getBoundingClientRect();renderer.setSize(r.width,r.height,false);cam.aspect=r.width/r.height;cam.updateProjectionMatrix();}
+    const group=new THREE.Group();scene.add(group);
+    const V=p=>new THREE.Vector3((p[0]-B.c[0])*k,(p[1]-B.c[1])*k,(p[2]-B.c[2])*k);
+    const dc=CSSVAR('--wdot')||'#c9a227',lc=CSSVAR('--wl')||'#1f7a45',ac=CSSVAR('--wamb')||'#9a6b00';
+    group.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints([...g.dots.values()].map(V)),new THREE.PointsMaterial({color:dc,size:.05})));
+    const n=[],a=[];g.segs.forEach(([p,q,acc])=>(acc?a:n).push(V(p),V(q)));
+    if(n.length)group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(n),new THREE.LineBasicMaterial({color:lc,transparent:true,opacity:.85})));
+    if(a.length)group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(a),new THREE.LineBasicMaterial({color:ac,transparent:true,opacity:.9})));
+    cam.position.set(1.4,1.1,6.4);cam.lookAt(0,0,0);
+    return mountOrbit(canvas,renderer,scene,cam,group,size,-0.15);
+  };}
+  function projView(g,B,a,b){
+    const svg=svgEl('svg',{viewBox:'0 0 200 175'}),Sa=Math.max(B.s[a],.05),Sb=Math.max(B.s[b],.05),sc=Math.min(120/Sa,120/Sb);
+    const ox=20+(120-Sa*sc)/2,oy=14+(120-Sb*sc)/2;
+    const X=p=>ox+(p[a]-B.m[a])*sc,Y=p=>b===1?oy+(B.M[1]-p[1])*sc:oy+(p[b]-B.m[b])*sc;
+    g.segs.forEach(([p,q,acc])=>svg.appendChild(svgEl('line',{x1:X(p),y1:Y(p),x2:X(q),y2:Y(q),class:acc?'wf-acc':'wf-wire'})));
+    const r=g.dots.size>140?1:1.5;g.dots.forEach(p=>svg.appendChild(svgEl('circle',{cx:X(p),cy:Y(p),r,class:'wf-dot'})));
+    dimLineV(svg,ox+Sa*sc+14,oy+Sb*sc,oy,B.s[b].toFixed(1)+' cm');
+    dimLineH(svg,oy+Sb*sc+14,ox,ox+Sa*sc,B.s[a].toFixed(1)+' cm');
+    return svg;
+  }
+  function orthoFn(g){return container=>{const B=bb(g);
+    viewBlock(container,[['FRONT — width × height',projView(g,B,0,1)],['SIDE — depth × height',projView(g,B,2,1)],['TOP — width × depth',projView(g,B,0,2)]]);};}
+  function idFn(g){return svg=>{
+    const B=bb(g),Sx=Math.max(B.s[0],.05),Sy=Math.max(B.s[1],.05),sc=Math.min(120/Sx,240/Sy);
+    const X=p=>210+(p[0]-B.c[0])*sc,Y=p=>150-(p[1]-B.c[1])*sc;
+    g.segs.forEach(([p,q,acc])=>svg.appendChild(svgEl('line',{x1:X(p),y1:Y(p),x2:X(q),y2:Y(q),class:acc?'wf-acc':'wf-wire'})));
+    const r=g.dots.size>140?1:1.4;g.dots.forEach(p=>svg.appendChild(svgEl('circle',{cx:X(p),cy:Y(p),r,class:'wf-dot'})));
+    const L=[],R=[];
+    g.feats.forEach(f=>{const o={f,px:X(f.p),py:Y(f.p)};(Math.abs(o.px-210)<3?(L.length<R.length?L:R):(o.px>210?R:L)).push(o);});
+    [[L,138,134,'end'],[R,282,286,'start']].forEach(([arr,lx,tx,an])=>{
+      arr.sort((u,v)=>u.py-v.py);const n=arr.length;
+      arr.forEach((o,i)=>{const ly=n===1?Math.max(20,Math.min(280,o.py)):30+(i+.5)*240/n;callout(svg,o.px,o.py,lx,ly,tx,ly,o.f.label,an);});});
+  };}
+  function make(m){
+    const g=m.build(),B=bb(g),s=B.s.map(v=>v.toFixed(1));
+    return {type:m.type,name:m.name,l1sub:'Drag to rotate. Built from vertices and edges only — no fill.',verdict:m.verdict,
+      matchbasis:'MATCH BASIS: '+g.feats.map(f=>f.label).join(' · ')+' · overall size '+s[0]+' × '+s[1]+' × '+s[2]+' cm (W × H × D)',
+      three:threeFn(g),ortho:orthoFn(g),id:idFn(g)};
+  }
+  function pick(){const ts=Object.keys(REG),t=ts[Math.floor(Math.random()*ts.length)],a=REG[t];return make(a[Math.floor(Math.random()*a.length)]);}
+  function count(){return Object.values(REG).reduce((n,a)=>n+a.length,0);}
 
   // shared orbit/auto-rotate mount + animation loop, returns {stop()}
   function mountOrbit(canvas,renderer,scene,cam,group,size,initRotX){
@@ -1099,29 +1138,70 @@ const WF=(()=>{
       window.removeEventListener('resize',onResize);renderer.dispose();
       try{renderer.forceContextLoss();}catch(e){}}};
   }
-
-  return {objects:[BOTTLE,WALLET,GUITAR]};
+  return {pick,make,REG,count};
 })();
 
-/* pressing the red LOST ITEM marker on the map opens the survey popup */
-let wfStage=null;
-document.addEventListener('click',e=>{
-  if(!e.target.closest||!e.target.closest('.item')||!itemInfo)return;
-  if(!itemInfo.obj){                       // random object, chosen once per detection
-    itemInfo.obj=WF.objects[Math.floor(Math.random()*WF.objects.length)];
-    itemInfo.conf=87+Math.floor(Math.random()*12);
+/* ── map focus mode: after a detection only the detecting beacon and the lost item stay visible ── */
+let focusOn=false;
+const _placeItem=placeItem,_drawBeacons=drawBeacons;
+placeItem=function(){_placeItem();focusOn=!!itemInfo;syncFocus();};
+drawBeacons=function(){
+  if(focusOn&&itemInfo){const s=selected;selected=null;_drawBeacons();selected=s;}else _drawBeacons();
+};
+function syncFocus(){
+  const on=focusOn&&!!itemInfo,chip=$('fchip');
+  $('v-map').classList.toggle('focus',on);
+  chip.classList.toggle('hidden',!itemInfo);
+  chip.textContent=on?'Showing detected item only · Show all':'Show detected item only';
+  if(map)drawBeacons();
+}
+function toggleFocus(){focusOn=!focusOn;syncFocus();}
+
+/* ── click animation, then the survey popup ── */
+let animBusy=false,wfStage=null;
+function playAnim(done){
+  animBusy=true;
+  const ov=$('ianim'),x=$('ia-c').getContext('2d'),T=$('ia-t'),bar=$('ia-b'),R=105,C=140,PI=Math.PI,pts=[];
+  for(let i=0;i<=5;i++)for(let j=0;j<12;j++){
+    const la=(-70+i*28)*PI/180,lo=j*PI/6;
+    pts.push({t:[Math.cos(la)*Math.cos(lo),Math.sin(la),Math.cos(la)*Math.sin(lo)],s:[(Math.random()-.5)*3.4,(Math.random()-.5)*3.4,(Math.random()-.5)*3.4]});
   }
-  showDet(itemInfo);
+  const steps=['Locking onto beacon signal…','Reconstructing object shape…','Matching against model library…'];
+  ov.classList.add('show');
+  const t0=performance.now(),D=2600;
+  (function f(now){
+    const p=Math.min(1,(now-t0)/D),e=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2,a=p*5;
+    x.clearRect(0,0,280,280);
+    x.strokeStyle='rgba(246,237,200,.22)';x.lineWidth=1;
+    for(let k=1;k<=3;k++){x.beginPath();x.arc(C,C,R*k/3*(.7+.3*e),0,7);x.stroke();}
+    const pr=pts.map(q=>{
+      const X=q.s[0]+(q.t[0]-q.s[0])*e,Y=q.s[1]+(q.t[1]-q.s[1])*e,Z=q.s[2]+(q.t[2]-q.s[2])*e;
+      return [C+(X*Math.cos(a)+Z*Math.sin(a))*R,C-Y*R];
+    });
+    x.strokeStyle='rgba(201,162,39,'+(.08+.75*e)+')';
+    pr.forEach((q,n)=>{const j=n%12,i=(n-j)/12;
+      [[i,(j+1)%12],[i+1,j]].forEach(([ii,jj])=>{if(ii>5)return;const o=pr[ii*12+jj];x.beginPath();x.moveTo(q[0],q[1]);x.lineTo(o[0],o[1]);x.stroke();});});
+    x.fillStyle='#f6edc8';pr.forEach(q=>{x.beginPath();x.arc(q[0],q[1],2.2,0,7);x.fill();});
+    const sy=C-R+((p*3)%1)*2*R;x.strokeStyle='rgba(246,237,200,.55)';x.beginPath();x.moveTo(C-R,sy);x.lineTo(C+R,sy);x.stroke();
+    T.textContent=steps[Math.min(2,Math.floor(p*3))];bar.style.width=(p*100)+'%';
+    if(p<1)requestAnimationFrame(f);else{ov.classList.remove('show');animBusy=false;done();}
+  })(t0);
+}
+/* pressing the red LOST ITEM marker plays the animation, then opens the survey popup */
+document.addEventListener('click',e=>{
+  if(!e.target.closest||!e.target.closest('.item')||!itemInfo||animBusy)return;
+  if(!itemInfo.obj){itemInfo.obj=WF.pick();itemInfo.conf=87+Math.floor(Math.random()*12);}
+  const it=itemInfo;playAnim(()=>showDet(it));
 });
 function showDet(it){
   const o=it.obj;
   if(wfStage){wfStage.stop();wfStage=null;}
-  $('d-title').textContent=o.title+' — '+o.label+' match';
+  $('d-title').textContent=o.type+' — '+o.name;
   $('d-loc').textContent='Found near '+it.area.name+' · ≈'+it.dist+' m from BCN '+it.beacon.id;
   $('wf-l1sub').textContent=o.l1sub;
   $('wf-verdict').textContent=o.verdict;
   $('wf-basis').textContent=o.matchbasis;
-  $('wf-conf').textContent='Match confidence: '+it.conf+'%';
+  $('wf-conf').textContent='Match confidence: '+it.conf+'%  ·  '+WF.count()+' models in library';
   $('wf-ortho').innerHTML='';$('wf-idsvg').innerHTML='';
   $('dmod').classList.add('show');$('dmod').scrollTop=0;
   const c=$('wf-stage'),f=c.cloneNode();c.replaceWith(f);f.id='wf-stage';
