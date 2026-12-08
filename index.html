@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
-<title>BEACONET · St. Paul University Philippines</title>
+<title>BEACONET · Centro 2, Tuguegarao City</title>
 <link rel="icon" type="image/png" href="favicon.png"/>
 <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@400;700&family=Source+Sans+3:wght@400;500;600&display=swap" rel="stylesheet"/>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
@@ -207,9 +207,9 @@ input:focus,select:focus{border-color:var(--g2);box-shadow:0 0 0 3px rgba(31,122
 
 <div id="login">
   <form class="lbox" onsubmit="return doLogin(event)">
-    <img src="spup-logo.png" alt="St. Paul University Philippines seal" style="display:block;width:96px;height:96px;margin:0 auto 1rem"/>
+    <svg viewBox="0 0 96 96" role="img" aria-label="BEACONET beacon mark" style="display:block;width:96px;height:96px;margin:0 auto 1rem"><circle cx="48" cy="48" r="44" fill="var(--g)" stroke="var(--gold)" stroke-width="4"/><path d="M48 22c-9.4 0-17 7.6-17 17 0 12.5 17 33 17 33s17-20.500 17-33c0-9.400-7.600-17-17-17z" fill="var(--gold)"/><circle cx="48" cy="39" r="6.500" fill="var(--g)"/><path d="M26 32a28 28 0 0 0 0 28M70 32a28 28 0 0 1 0 28" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".75"/></svg>
     <h1>BEACONET</h1>
-    <p class="sub">Proximity Grid for Lost Item Tracking<br>St. Paul University Philippines · Admin &amp; student sign-in</p>
+    <p class="sub">Proximity Grid for Lost Item Tracking<br>Centro 2, Tuguegarao City, Cagayan · Admin &amp; student sign-in</p>
     <label for="u">Username</label><input id="u" placeholder="Enter your username..." autocomplete="username" autocapitalize="off" spellcheck="false"/>
     <label for="p">Password</label><input id="p" type="password" placeholder="Enter your password..." autocomplete="current-password"/>
     <div class="err" id="lerr">Incorrect username or password. Try again.</div>
@@ -220,10 +220,10 @@ input:focus,select:focus{border-color:var(--g2);box-shadow:0 0 0 3px rgba(31,122
 <!-- ADMIN -->
 <div id="app" class="hidden">
   <div class="side">
-    <div class="logo">BEACONET<small>St. Paul University Philippines</small></div>
+    <div class="logo">BEACONET<small>Centro 2 · Tuguegarao City</small></div>
     <div class="nav">
       <div class="ng">Monitoring</div>
-      <div class="ni on" data-p="map" onclick="setPanel('map',this)">Campus Map</div>
+      <div class="ni on" data-p="map" onclick="setPanel('map',this)">Centro 2 Map</div>
       <div class="ni" data-p="logs" onclick="setPanel('logs',this)">Detection Logs</div>
       <div class="ni" data-p="status" onclick="setPanel('status',this)">Item Status</div>
       <div class="ng">Management</div>
@@ -234,7 +234,7 @@ input:focus,select:focus{border-color:var(--g2);box-shadow:0 0 0 3px rgba(31,122
   </div>
   <div class="main">
     <div class="top">
-      <h2 id="ptitle">Campus Proximity Grid</h2>
+      <h2 id="ptitle">Centro 2 Proximity Grid</h2>
       <div class="tr">
         <span class="badge">Online</span>
         <button class="btn ghost" onclick="toggleRS()">Beacons</button>
@@ -382,21 +382,18 @@ const saveAll=()=>{LS.set('bn_reg',regIDs);LS.set('bn_pw',PW);LS.set('bn_qrs',QR
 saveAll();
 
 /* ── MAP CALIBRATION ─────────────────────────────────────────
-   Positions were traced from the campus screenshot (x,y in pixels).
-   Adjust CENTER / MPP if markers sit slightly off the buildings. */
-const CENTER=[17.617650,121.723719]; // 17°37'03.54"N 121°43'25.39"E = screenshot's middle (480,309)
-const MPP=0.35;                      // metres per screenshot pixel
+   Barangay Centro 2 (Poblacion), Tuguegarao City, Cagayan.
+   Every area now carries its own real latitude/longitude (ll:[lat,lng]).
+   To nudge a pin onto its building, edit that area's ll below. */
+const CENTER=[17.6142,121.7254];      // middle of the Centro 2 landmark cluster
 const M_LAT=111320, M_LNG=106140;    // metres per degree at this latitude
-const p2ll=(x,y)=>[CENTER[0]-(y-309)*MPP/M_LAT, CENTER[1]+(x-480)*MPP/M_LNG];
 const off=(ll,mE,mN)=>[ll[0]+mN/M_LAT, ll[1]+mE/M_LNG];
 const AREAS=[
- {id:'A01',name:'SPUP Grandstand',x:175,y:110,n:6},
- {id:'A02',name:'Grade School Building',x:470,y:235,n:6},
- {id:'A03',name:'Mere Maria Building',x:150,y:305,n:5},
- {id:'A04',name:'Learning Resource Center',x:160,y:410,n:6},
- {id:'A05',name:'High School Building',x:720,y:330,n:5},
- {id:'A06',name:'Global Center',x:885,y:320,n:5},
- {id:'HYFLEX',name:'HYFLEX Room (SJ 1st Floor)',x:600,y:450,n:2}
+ {id:'A01',name:'Lighthouse Cooperative · Mees (Luna St.)',ll:[17.612944,121.726243],n:6},
+ {id:'A02',name:'Tuguegarao City Science High School',ll:[17.613611,121.725000],n:6},
+ {id:'A03',name:'Taft Street, Centro 2',ll:[17.615075,121.726309],n:5},
+ {id:'A04',name:'Casa Angela Hotel',ll:[17.612258,121.725986],n:5},
+ {id:'A05',name:'Cagayan National High School (Taft St.)',ll:[17.618930,121.722620],n:6}
 ];
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const $=id=>document.getElementById(id);
@@ -408,7 +405,7 @@ let logs=[],stats=[],cil=[];
 let locEnabled=true,rsOpen=false,locState='initial',connecting=false,connTimer=null,connMsg='';
 const onlineBs=()=>BEACONS.filter(b=>b.on);
 const dm=(a,b)=>Math.hypot((a[0]-b[0])*M_LAT,(a[1]-b[1])*M_LNG);
-const areaLL=a=>p2ll(a.x,a.y);
+const areaLL=a=>a.ll;
 
 /* Random beacon count (1–5) per area. Beacons sit near their own area,
    never on top of each other and never closer to another area's centre. */
@@ -419,8 +416,8 @@ function genBeacons(){
     a.n=1+Math.floor(Math.random()*5);a.bs=[];
     for(let k=0;k<a.n;k++){
       for(let t=0;t<300;t++){
-        const r=10+Math.random()*12,th=Math.random()*Math.PI*2,ll=off(cs[ai],Math.cos(th)*r,Math.sin(th)*r);
-        const ok=BEACONS.every(b=>dm(b.ll,ll)>=8)&&cs.every((c,ci)=>ci===ai||dm(c,ll)>dm(cs[ai],ll)+6);
+        const r=6+Math.random()*9,th=Math.random()*Math.PI*2,ll=off(cs[ai],Math.cos(th)*r,Math.sin(th)*r);
+        const ok=BEACONS.every(b=>dm(b.ll,ll)>=5)&&cs.every((c,ci)=>ci===ai||dm(c,ll)>dm(cs[ai],ll)+3);
         if(ok||t===299){const b={id:a.id+'-'+(k+1),label:k+1,area:a,ll,on:false};BEACONS.push(b);a.bs.push(b);break;}
       }
     }
@@ -446,11 +443,12 @@ function logout(){
   $('p').value='';$('u').value='';
 }
 
-/* ── MAP (locked to SPUP campus) ── */
+/* ── MAP (locked to Centro 2, Tuguegarao City) ── */
 function initMap(){
   genBeacons();
-  const sw=p2ll(-120,740),ne=p2ll(1080,-120);
-  map=L.map('map',{center:CENTER,zoom:18,minZoom:17,maxZoom:20,maxBounds:[sw,ne],maxBoundsViscosity:1,zoomSnap:0.5});
+  const lats=AREAS.map(a=>a.ll[0]),lngs=AREAS.map(a=>a.ll[1]),PAD=170;
+  const sw=off([Math.min(...lats),Math.min(...lngs)],-PAD,-PAD),ne=off([Math.max(...lats),Math.max(...lngs)],PAD,PAD);
+  map=L.map('map',{center:CENTER,zoom:17.5,minZoom:17,maxZoom:20,maxBounds:[sw,ne],maxBoundsViscosity:1,zoomSnap:0.5});
   // NATIVE = deepest zoom where the provider has real imagery here; deeper zooms are stretched.
   const NATIVE=17,att='Imagery © Esri, Maxar, Earthstar Geographics';
   const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:NATIVE,maxZoom:20,attribution:att});
@@ -519,7 +517,7 @@ function placeItem(){
 function focusItem(){setPanel('map',document.querySelector('[data-p=map]'));if(itemInfo)map.flyTo(itemInfo.ll,19,{duration:.8});}
 
 /* ── NAV ── */
-const TITLES={map:'Campus Proximity Grid',logs:'Detection Logs',status:'Item Status Tracker',reg:'Student Registration',cil:'Common Lost Items'};
+const TITLES={map:'Centro 2 Proximity Grid',logs:'Detection Logs',status:'Item Status Tracker',reg:'Student Registration',cil:'Common Lost Items'};
 function setPanel(n,el){
   document.querySelectorAll('.ni').forEach(x=>x.classList.remove('on'));if(el)el.classList.add('on');
   Object.keys(TITLES).forEach(v=>$('v-'+v).classList.toggle('hidden',v!==n));
